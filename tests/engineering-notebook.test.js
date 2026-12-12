@@ -10,8 +10,9 @@ const ejsRenderer = require('hexo-renderer-ejs/lib/renderer');
 
 const generators = new Map();
 const helpers = new Map();
+const filters = new Map();
 global.hexo = { extend: {
-  filter: { register() {} },
+  filter: { register(name, filter) { filters.set(name, filter); } },
   generator: { register(name, generate) { generators.set(name, generate); } },
   helper: { register(name, helper) { helpers.set(name, helper); } }
 } };
@@ -33,6 +34,17 @@ function loadPosts(directory = path.join(__dirname, '../source/_posts')) {
 
 const posts = loadPosts();
 const catalog = notebook.buildCatalog(posts);
+
+test('only opted-in Mermaid fences bypass syntax highlighting', () => {
+  const content = '```mermaid\nflowchart LR\nA-->B\n```\n\n```cpp\nint i;\n```';
+  const post = { content };
+  const render = filters.get('before_post_render');
+  render(post);
+  assert.equal(post.content, content);
+  post.mermaid = true;
+  render(post);
+  assert.equal(post.content, '{% mermaid %}\nflowchart LR\nA-->B\n{% endmermaid %}\n\n```cpp\nint i;\n```');
+});
 
 test('series order accepts zero and fractions, rejects invalid metadata, and keeps original numbers', () => {
   assert.equal(notebook.explicitOrder({ series_order: 0, source: '_posts/topic/[9]note.md' }), 0);
@@ -56,13 +68,37 @@ test('duplicate orders are stable and dates never change the series sequence', (
   assert.deepEqual(sequence(items.toReversed().map(post => ({ ...post, date: '2040-01-01' }))), sequence(items));
 });
 
-test('catalog preserves 107 routes and all 105 main-topic posts have an explicit reading order', () => {
-  assert.equal(posts.length, 107);
-  assert.equal(new Set(posts.map(post => post.path)).size, 107);
-  assert.equal(catalog.ordered.length, 105);
+test('catalog contains 113 main-topic posts, 27 board notes and two archive-only posts', () => {
+  assert.equal(posts.length, 142);
+  assert.equal(new Set(posts.map(post => post.path)).size, 142);
+  assert.equal(catalog.ordered.length, 140);
+  assert.equal(catalog.ordered.filter(post => post.series !== 'RK3588').length, 113);
   assert.ok(catalog.ordered.every(post => Number.isFinite(post.series_order)));
   const engineering = catalog.groups.get('Liunx & c++工程化');
   assert.deepEqual(engineering.slice(0, 6).map(post => post.series_order), [1, 2, 2.5, 2.6, 2.7, 3]);
+  assert.deepEqual(engineering.slice(-8).map(post => post.series_order), [19, 20, 21, 22, 23, 24, 25, 26]);
+  assert.ok(posts.some(post => post.path === 'notes/高性能c-并行编程/13-std-pmr与内存池/'));
+});
+
+test('RK3588 chapters have stable links, a separate series and a working return route', () => {
+  const board = catalog.groups.get('RK3588');
+  assert.deepEqual(board.map(post => post.series_order), Array.from({ length: 27 }, (_, i) => i));
+  assert.equal(board[0].path, 'notes/rk3588/');
+  const [map, index] = generators.get('engineering-notebook')({ posts: { toArray: () => posts } })
+    .map(page => page.data.content);
+  assert.match(map, /7 个主专题 · 113 篇工程笔记/);
+  assert.match(map, /全站 142 篇笔记/);
+  assert.match(map, /href="\/notes\/rk3588\/"/);
+  assert.equal((index.match(/class="article-index-row"/g) || []).length, 140);
+  assert.equal((index.match(/class="article-index-chapter"/g) || []).length, 6);
+  for (let i = 1; i <= 6; i++) {
+    assert.ok(map.includes(`href="/articles/#rk3588-0${i}"`));
+    assert.ok(index.includes(`id="rk3588-0${i}"`));
+  }
+  for (const post of board) {
+    assert.ok(index.includes(`href="/${post.path}"`));
+    assert.match(notebook.seriesNavigation(post, catalog), /href="\/articles\/#rk3588"/);
+  }
 });
 
 test('first and last posts have only a valid in-series neighbor', () => {

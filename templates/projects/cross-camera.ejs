@@ -1,0 +1,58 @@
+<% const cameras = [{ name: 'A', local: 7 }, { name: 'B', local: 12 }]; %>
+<section class="rk-section rk-cross-camera" id="rk-cross-camera" aria-labelledby="rk-cross-camera-title">
+  <header class="rk-section-heading">
+    <<%= heading %> class="rk-section-title" id="rk-cross-camera-title">两路轨迹如何共用一个 ID</<%= heading %>>
+    <p class="rk-prose">ByteTrack 的局部 ID 只在各自的摄像头内有效。行人从一个视角走到另一个视角时，OSNet 从行人框内的图像提取外观特征。跨镜匹配模块比较两路轨迹的特征，匹配成功就沿用已有的全局 ID，未匹配的新轨迹则分配新的全局 ID。</p>
+  </header>
+  <figure class="rk-architecture-figure">
+    <% for (const compact of [false, true]) {
+      const layout = compact ? 'compact' : 'wide';
+      const prefix = 'rk-tracks-' + layout;
+    %>
+    <svg class="rk-architecture-svg rk-architecture-<%= layout %>" role="img" aria-labelledby="<%= prefix %>-title <%= prefix %>-desc" viewBox="<%= compact ? '0 0 380 500' : '0 0 1200 216' %>">
+      <title id="<%= prefix %>-title">双摄行人跟踪与全局 ID 分配示意</title>
+      <desc id="<%= prefix %>-desc">摄像头 A 和 B 分别进行 YOLO 检测和 ByteTrack 跟踪。跨镜匹配模块利用 OSNet 提取的行人外观特征，将两条局部轨迹关联到同一个全局 ID。</desc>
+      <defs>
+        <marker id="<%= prefix %>-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+          <path d="M1 1 9 5 1 9" fill="none" stroke="#075cff" stroke-width="1.5"/>
+        </marker>
+      </defs>
+      <g fill="none" stroke="#075cff" stroke-width="1.7" marker-end="url(#<%= prefix %>-arrow)">
+        <% if (compact) { %>
+        <path d="M95 80V105"/><path d="M285 80V105"/>
+        <path d="M95 177V202"/><path d="M285 177V202"/>
+        <path d="M95 274V293H190V314"/><path d="M285 274V293H190V314"/>
+        <path d="M190 386V418"/>
+        <% } else { %>
+        <path d="M190 54H235"/><path d="M190 162H235"/>
+        <path d="M415 54H460"/><path d="M415 162H460"/>
+        <path d="M640 54H700V108H756"/><path d="M640 162H700V108H756"/>
+        <path d="M936 108H1010"/>
+        <% } %>
+      </g>
+      <g text-anchor="middle" font-size="<%= compact ? 16 : 19 %>" fill="#0b0e14">
+        <% cameras.forEach(({ name, local }, lane) => {
+          const steps = [['摄像头 ' + name, 'YOLO 检测'], ['ByteTrack', '局部 ID ' + local], ['OSNet', '行人外观特征']];
+          steps.forEach(([title, label], step) => { %>
+        <g transform="translate(<%= compact ? 95 + 190 * lane : 100 + 225 * step %> <%= compact ? 44 + 97 * step : 54 + 108 * lane %>)">
+          <rect x="<%= compact ? -85 : -90 %>" y="-36" width="<%= compact ? 170 : 180 %>" height="72" fill="#fff" stroke="#dfe4ec"/>
+          <text y="-4" font-weight="650"><%= title %></text>
+          <text y="21" fill="#4f5968"><%= label %></text>
+        </g>
+        <% }); }); %>
+        <g transform="translate(<%= compact ? '190 350' : '846 108' %>)">
+          <rect x="-90" y="-36" width="180" height="72" fill="#f4f7fb" stroke="#dfe4ec"/>
+          <text y="-4" font-weight="650">跨镜匹配</text>
+          <text y="21" fill="#4f5968">比较两路特征</text>
+        </g>
+        <g transform="translate(<%= compact ? '190 454' : '1100 108' %>)">
+          <rect x="-90" y="-36" width="180" height="72" fill="#fff" stroke="#075cff"/>
+          <text y="-4" font-weight="650" fill="#075cff">全局 ID 3</text>
+          <text y="21" fill="#4f5968">同一位行人</text>
+        </g>
+      </g>
+    </svg>
+    <% } %>
+    <figcaption>匹配成功的示例。摄像头 A 的局部 ID 7 和摄像头 B 的局部 ID 12 同时指向全局 ID 3。图中编号仅用于说明关联关系。</figcaption>
+  </figure>
+</section>

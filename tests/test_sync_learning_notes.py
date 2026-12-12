@@ -16,6 +16,47 @@ spec.loader.exec_module(sync)
 
 
 class SyncOrderTests(unittest.TestCase):
+    def test_selected_import_keeps_routes_and_does_not_copy_sibling_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, posts, assets = root / "source", root / "posts", root / "assets"
+            relative = Path("现代C++实践/[1]更新.md")
+            note = source / relative
+            note.parent.mkdir(parents=True)
+            note.write_text("# 新内容\n\n## 正文\n", encoding="utf-8")
+            (note.parent / "简历.md").write_text("private", encoding="utf-8")
+            (note.parent / "unused.png").write_bytes(b"unused")
+            post = posts / relative
+            post.parent.mkdir(parents=True)
+            post.write_text(sync.render_front_matter("旧标题", "2020-01-01", ["学习"],
+                            "/notes/original/", False, "现代 C++ 实践", 2.5), encoding="utf-8")
+            archived = posts / "archive.md"
+            archived.write_text("archive", encoding="utf-8")
+            assets.mkdir()
+            (assets / "existing.png").write_bytes(b"existing")
+            argv = ["sync", "--source", str(source), "--posts", str(posts),
+                    "--assets", str(assets), "--include", str(relative)]
+            with patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(sync.main(), 0)
+            text = post.read_text(encoding="utf-8")
+            for part in ["date: 2020-01-01", "permalink: /notes/original/", "series_order: 2.5", "## 正文"]:
+                self.assertIn(part, text)
+            self.assertEqual(archived.read_text(), "archive")
+            self.assertEqual(list(assets.rglob("*")), [assets / "existing.png"])
+            self.assertFalse((post.parent / "简历.md").exists())
+
+    def test_private_files_and_symlinks_are_refused(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            topic = root / "现代C++实践"
+            topic.mkdir()
+            (topic / "简历.md").write_text("test")
+            (topic / "article.md").write_text("test@example.invalid")
+            (topic / "alias.md").symlink_to(topic / "简历.md")
+            for path in ["简历.md", "article.md", "alias.md", "../other.md", ".draft.md"]:
+                with self.subTest(path=path), self.assertRaises(ValueError):
+                    sync.collect_paths(root, [Path(topic.name) / path])
+
     def test_full_sync_preserves_zero_and_fractional_editorial_orders(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

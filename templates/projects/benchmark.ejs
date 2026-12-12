@@ -10,7 +10,7 @@ const charts = [
 const format = value => Number.isFinite(value) ? value.toFixed(2) : '未测试';
 %>
 <section class="rk-section rk-benchmark" id="rk-benchmark" aria-labelledby="rk-benchmark-title">
-  <header class="rk-section-heading"><<%= heading %> class="rk-section-title" id="rk-benchmark-title">性能实验室 / Benchmark Explorer</<%= heading %>></header>
+  <header class="rk-section-heading"><<%= heading %> class="rk-section-title" id="rk-benchmark-title">单路检测实测对比</<%= heading %>></header>
   <div class="rk-prose"><p><%= rk.replay.date %>，三组模型回放同一段交通 JPEG 序列：每组 <%= rk.replay.durationSeconds.toFixed(2) %> 秒、<%= rk.replay.inputFrames.toLocaleString('en-US') %> 个输入帧。<%= rk.replay.throughputNote %></p></div>
   <dl class="rk-benchmark-conditions">
     <div><dt>输入路径</dt><dd><%= rk.replay.pipeline %></dd></div>
@@ -45,13 +45,13 @@ const format = value => Number.isFinite(value) ? value.toFixed(2) : '未测试';
   </div>
   <p class="rk-test-note">FP16 完成 <%= fp16.inferredFrames.toLocaleString('en-US') %> 次检测，接纳 <%= fp16.acceptedFrames.toLocaleString('en-US') %> 个结果，另有 <%= fp16.lateFrames %> 个迟到结果。Hybrid 相对 FP16 模型体积缩小 <%= rk.modelReductionPercent.toFixed(2) %>%，比例来自原始字节数。</p>
   <section class="rk-accuracy" aria-labelledby="rk-accuracy-title">
-    <<%= subheading %> class="rk-subsection-title" id="rk-accuracy-title">独立精度评估</<%= subheading %>>
+    <<%= subheading %> class="rk-subsection-title" id="rk-accuracy-title">目标检测的独立精度评估</<%= subheading %>>
     <p class="rk-prose"><%= rk.accuracy.images %> 张 <%= rk.accuracy.dataset %> 图像，覆盖 <%= rk.accuracy.classes %> 类目标。F1 使用 conf=<%= rk.accuracy.confidence %>、IoU=<%= rk.accuracy.iou %>；数值单位为百分比。</p>
     <div class="rk-table-wrap" tabindex="0" role="region" aria-label="独立精度评估数据，可横向滚动"><table class="rk-accuracy-table"><thead><tr><th scope="col">模型</th><th scope="col">mAP50 / %</th><th scope="col">mAP50–95 / %</th><th scope="col">F1 / %</th></tr></thead><tbody><% rk.benchmarks.forEach(run => { %><tr data-benchmark-id="<%= run.id %>"<% if (run.id === rk.defaultBenchmark) { %> class="is-selected"<% } %>><th scope="row"><%= run.label %></th><td><%= format(run.map50) %></td><td><%= format(run.map5095) %></td><td><%= format(run.f1) %></td></tr><% }); %></tbody></table></div>
     <p class="rk-test-note"><%= rk.accuracy.note %></p>
   </section>
   <section class="rk-camera-runs" aria-labelledby="rk-camera-title">
-    <<%= subheading %> class="rk-subsection-title" id="rk-camera-title">摄像头路径的历史记录</<%= subheading %>>
+    <<%= subheading %> class="rk-subsection-title" id="rk-camera-title">单摄像头的历史运行记录</<%= subheading %>>
     <p class="rk-prose"><%= rk.cameraRuns[0].date %>，各记录 <%= rk.cameraRuns[0].frames.toLocaleString('en-US') %> 帧。以下记录的延迟定义不同，分别保留原始口径，不用于直接对比。</p>
     <div class="rk-table-wrap" tabindex="0" role="region" aria-label="摄像头历史测试记录，可横向滚动"><table class="rk-camera-table"><thead><tr><th scope="col">输入</th><th scope="col">处理路径</th><th scope="col">输出 / 检测 FPS</th><th scope="col">延迟指标</th></tr></thead><tbody><% rk.cameraRuns.forEach(run => { %><tr><th scope="row"><%= run.label %><span class="rk-table-detail"><%= run.capture %></span></th><td><%= run.pipeline %></td><td><%= run.outputFps.toFixed(run.id === 'yuyv' ? 3 : 2) %> / <%= run.detectFps.toFixed(run.id === 'yuyv' ? 3 : 2) %></td><td><%= run.latencyLabel %> <%= run.latencyMs %> ms<% if (run.ageP95Ms != null) { %><span class="rk-table-detail">校正数据年龄 P95 <%= run.ageP95Ms %> ms</span><% } %></td></tr><% }); %></tbody></table></div>
   </section>

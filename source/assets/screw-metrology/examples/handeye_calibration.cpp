@@ -57,16 +57,18 @@ bool diverseMotions(const std::vector<Transform>& poses) {
 int main(int argc, char** argv) {
     try {
         const bool degenerate = argc == 2 && std::string(argv[1]) == "--degenerate";
-        if (argc > 2 || (argc == 2 && !degenerate))
-            throw std::runtime_error("usage: handeye_calibration [--degenerate]");
-        const Transform truthX = pose({0.2, -0.1, 0.15}, {30, -20, 80}); // T_g_c
-        const Transform Y = pose({0.1, 0.2, -0.1}, {400, 100, 600});     // T_b_t
+        const bool eyeToHand = argc == 2 && std::string(argv[1]) == "--eye-to-hand";
+        if (argc > 2 || (argc == 2 && !degenerate && !eyeToHand))
+            throw std::runtime_error("usage: handeye_calibration [--degenerate | --eye-to-hand]");
+        const Transform truthX = pose({0.2, -0.1, 0.15}, {30, -20, 80}); // T_g_c or T_b_c
+        const Transform Y = pose({0.1, 0.2, -0.1}, {400, 100, 600});     // T_b_t or T_g_t
         std::vector<Transform> G, C;
         std::vector<cv::Mat> Rg, tg, Rc, tc;
         for (int i = 0; i < 12; ++i) {
             const cv::Vec3d r = degenerate ? cv::Vec3d(0, 0, i*0.08) :
                 cv::Vec3d(0.5*std::sin(i*0.7), 0.45*std::cos(i*0.6), i*0.08);
             G.push_back(pose(r, {100 + 20.0*i, 50*std::sin(i*0.8), 200}));
+            if (eyeToHand) G.back() = inverse(G.back()); // Solver input becomes T_g_b.
             C.push_back(inverse(truthX)*inverse(G.back())*Y);
             Rg.push_back(rotation(G.back())); tg.push_back(translation(G.back()));
             Rc.push_back(rotation(C.back())); tc.push_back(translation(C.back()));
@@ -98,8 +100,8 @@ int main(int argc, char** argv) {
         if (rotationError > 1e-7 || translationError > 1e-7
             || maxClosureR > 1e-7 || maxClosureT > 1e-7 || maxAxXb > 1e-7)
             throw std::runtime_error("synthetic transform recovery failed");
-        std::cout << "OpenCV " << CV_VERSION << "\nR_g_c=\n" << Rx
-                  << "\nt_g_c=\n" << tx << "\nrotation matrix error=" << rotationError
+        std::cout << "OpenCV " << CV_VERSION << (eyeToHand ? "\nR_b_c=\n" : "\nR_g_c=\n") << Rx
+                  << (eyeToHand ? "\nt_b_c=\n" : "\nt_g_c=\n") << tx << "\nrotation matrix error=" << rotationError
                   << "\ntranslation error=" << translationError << " mm"
                   << "\nmax closure rotation error=" << maxClosureR
                   << "\nmax closure translation error=" << maxClosureT << " mm"

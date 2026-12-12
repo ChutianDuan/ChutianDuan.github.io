@@ -1,13 +1,14 @@
 title: RK3588 Edge Vision
-subtitle: Real-Time AI Inference System
-summary: 基于 C++17、Linux、V4L2、RGA、DMA-BUF 和 RKNN 的边缘实时视觉推理系统，实现目标检测与跟踪。
-tags: [C++17, RK3588, INT8 / FP16, DMA-BUF, RKNN, ByteTrack]
+subtitle: 双摄像头行人检测与跨镜跟踪
+summary: 在 RK3588 上，YOLO 分别检测两路画面中的行人，ByteTrack 在每路视频内维护轨迹。系统用 OSNet 提取行人外观特征，匹配两路轨迹，让同一位行人在切换视角后沿用同一个全局 ID。
+tags: [C++17, Linux, V4L2, DMA-BUF, RGA, RKNN, YOLO, ByteTrack, OSNet]
 defaultBenchmark: hybrid
 modelReductionPercent: 42.62
 sources:
   repository: https://github.com/ChutianDuan/Yolo
   deployment: https://github.com/ChutianDuan/Yolo/blob/d527fd2ac416e52dbd37e10bbbfaf4ef3f268ab7/README_RK3588.md
   note: /notes/liunx-c-工程化/5-onnx模型导出与部署优化/
+  learning: /notes/rk3588/
   fixesRoot: https://github.com/ChutianDuan/shimeta-rk3588-linux-fixes/tree/10c760515b1e0a3eb90badba7e3193ff1ad495c1
   fixesIssues: https://github.com/ChutianDuan/shimeta-rk3588-linux-fixes/blob/10c760515b1e0a3eb90badba7e3193ff1ad495c1/docs/porting-issues.md
   fixesValidation: https://github.com/ChutianDuan/shimeta-rk3588-linux-fixes/blob/10c760515b1e0a3eb90badba7e3193ff1ad495c1/docs/validation.md

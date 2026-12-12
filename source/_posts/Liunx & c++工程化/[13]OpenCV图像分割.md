@@ -1,7 +1,7 @@
 ---
 title: "OpenCV 图像分割：Otsu、自适应阈值与 Lab"
 date: 2026-10-03 17:03:25
-updated: 2026-10-03 17:03:25
+updated: 2026-10-20 10:55:33
 categories:
   - "学习"
   - "Linux 与 C++ 工程化"
@@ -117,7 +117,69 @@ build/screw_metrology measure --input data/mvtec_screws/images/screws_025.png \
 
 一次只改变一个因素，并把学习配置保存成单独的 YAML。用于正式报告的冻结配置不要直接覆盖，改变参数后也不能继续引用旧报告作为新配置的成绩。
 
-## 7. 参考资料
+> 以下工业扩展使用单独的[配套示例](/notes/liunx-c-工程化/opencv工业视觉示例/)，与前文的项目测试分开验证。
+
+## 7. 工业扩展：分割之前先处理照明与背景
+
+以下为工业扩展，不是 `6782dfd` 已实现功能。工业分割更容易稳定的条件通常是固定光路、受控背景和明确前景极性。先检查图像是否过曝、是否失焦，再调整阈值。
+
+空背景 B 与当前图 I 做差可检测新增工件：`abs(I−B)>T`。它假设相机、工装和背景稳定；机械振动、阴影和污染会产生伪前景。可以先配准，再分开估计全局亮度偏移与局部变化。背景估计不能使用当前疑似工件区域，否则可能逐渐把静止工件吸收到背景里。
+
+光照变化主要是乘性时，暗场/白场校正比简单相减更符合模型。采用浮点计算并屏蔽低响应位置，不能除以一个接近 0 的白场。详细光学与预处理见[工业成像](/notes/liunx-c-工程化/19-opencv工业成像与预处理/)。
+
+### 7.1 形态学核应换算到工件尺度
+
+若平面尺度为 0.05 mm/px，5 px 核跨度对应约 0.25 mm。要去除的噪点和要保留的最小特征若都在这个尺度，单靠开运算难以兼顾。透视未校正时，固定像素核在画面不同位置还对应不同物理尺度。
+
+细长杆件可以试方向性核，但核方向必须随工件变化；圆核更加各向同性，也不保证保留尖端。用过滤连通域面积去掉孤立噪点，常能比不断放大开运算核更少地改变主目标边界；不过它无法去掉已经与工件相连的噪声。
+
+## 8. 工业扩展：距离变换与分水岭拆分粘连
+
+两个工件粘连后仍属于同一连通域。若每个工件内部还有独立的厚实区域，距离变换的局部峰可以提供种子：
+
+```text
+distance(P) = P 到最近背景像素的距离
+确定前景种子 → 确定背景 → 中间未知区 → watershed
+```
+
+`distanceTransform` 输入为 8 位单通道二值图；零像素表示背景。`watershed` 输入图像为 `CV_8UC3`，标记矩阵为同尺寸 `CV_32SC1`。标记 0 为未知、正整数为已知区域，输出 -1 是分水岭边界。
+
+```cpp
+// 核心片段：mask 为0/255前景掩膜，bgr 与其同尺寸。
+cv::Mat dist, peaks, markers;
+cv::distanceTransform(mask, dist, cv::DIST_L2, 5);
+double maxDistance;
+cv::minMaxLoc(dist, nullptr, &maxDistance);
+cv::compare(dist, 0.7 * maxDistance, peaks, cv::CMP_GT);
+cv::connectedComponents(peaks, markers);
+// 还必须建立确定背景，并把前景种子与背景之间的未知带设为0。
+// 完整标记过程见 imaging_segmentation.cpp，不能直接在此调用后认为已完成实例拆分。
+```
+
+全图最大值比例适用于本例两个相近大小圆；大小差异大时，小目标可能没有种子。狭长螺钉可能产生多个峰，种子太多会过分割；重叠也可能抹掉独立峰。分水岭边界只是分配假设，不是恢复遮挡部分的真实轮廓，拆开后不能无条件继续做完整尺寸判定。
+
+[完整实验](/assets/screw-metrology/examples/imaging_segmentation.cpp) 生成两个轻微接触的圆，验证拆分前只有一个前景连通域、距离种子有两个、分水岭后两区域均保留足够面积。
+
+## 9. 工业扩展：分割评价要与测量用途一致
+
+有像素真值时，统计 TP/FP/FN 像素，计算 IoU 和 Dice：
+
+```text
+IoU = TP / (TP+FP+FN)
+Dice = 2TP / (2TP+FP+FN)
+```
+
+它们描述区域重合，不直接描述尺寸误差。大工件少掉 1 px 边界，IoU 仍可能很高，却影响严格公差。测量用途应另外检查边界距离、有符号尺寸偏差、尖端/孔等关键位置是否保留。
+
+工件计数还需实例级匹配：把两件合为一件，像素 IoU 可能不错，但实例计数错误。应单独记录合并、拆分、漏检和误检；空图约定也应明确，不能让大量空背景样本掩盖少数工件的失败。
+
+```sh
+./build/imaging_segmentation
+```
+
+验收与环境见[示例说明](/notes/liunx-c-工程化/opencv工业视觉示例/)。进一步阅读 [OpenCV 距离变换与分水岭](https://docs.opencv.org/4.13.0/d2/dbd/tutorial_distance_transform.html)。
+
+## 10. 参考资料
 
 - [对应分割源码](https://github.com/ChutianDuan/ScrewMetrology/blob/6782dfd337169fb6c77dc7378b9eafd44ff530ce/src/segmentation.cpp)。
 - [OpenCV 阈值处理](https://docs.opencv.org/4.13.0/d7/d4d/tutorial_py_thresholding.html)。

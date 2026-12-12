@@ -1,14 +1,15 @@
 <% const standalone = pageKind === 'detail'; const sectionHeading = standalone ? 'h2' : 'h3'; const fp16 = rk.benchmarks.find(run => run.id === 'fp16'); %>
 <% if (standalone) { %>
-<link rel="stylesheet" href="/assets/portfolio/portfolio.css">
+<link rel="stylesheet" href="/assets/portfolio/portfolio.css?v=3">
 <section class="portfolio-page projects-page projects-page--detail">
   <nav class="rk-breadcrumb" aria-label="当前位置"><a href="/">首页</a><span aria-hidden="true">/</span><a href="/projects/">项目</a><span aria-hidden="true">/</span><span aria-current="page">RK3588 视觉部署</span></nav>
 <% } %>
   <article class="rk3588-showcase" id="<%= standalone ? 'rk3588-project' : 'yolo-tracking-service' %>">
     <%- include('overview', { rk, pageKind }) %>
     <nav class="rk-topic-nav" aria-label="RK3588 项目章节">
-      <a href="#rk-overview">项目概览</a><a href="#rk-architecture">系统架构</a><a href="#rk-scheduling">NPU 调度</a><a href="#rk-benchmark">实测对比</a><a href="#rk-journal">工程记录</a><a href="#rk-tools">工具</a><a href="#rk-sources">源码与证据</a>
+      <a href="#rk-overview">项目概览</a><a href="#rk-cross-camera">双摄跟踪</a><a href="#rk-architecture">检测链路</a><a href="#rk-scheduling">NPU 调度</a><a href="#rk-benchmark">单路实测</a><a href="#rk-journal">工程记录</a><a href="#rk-tools">工具</a><a href="#rk-sources">源码与证据</a>
     </nav>
+    <%- include('cross-camera', { heading: sectionHeading }) %>
     <%- include('architecture', { rk, pageKind }) %>
     <ul class="rk-implementation-list"><% rk.implementation.forEach(item => { %><li><strong><%= item.title %></strong><p><%= item.text %></p></li><% }); %></ul>
     <% if (standalone) { %>
@@ -43,14 +44,15 @@
     <section class="rk-section rk-sources" id="rk-sources" aria-labelledby="rk-sources-title">
       <header class="rk-section-heading"><<%= sectionHeading %> class="rk-section-title" id="rk-sources-title">源码、部署与验证记录</<%= sectionHeading %>></header>
       <ul class="rk-source-list">
-        <li><a href="<%= rk.sources.repository %>">VisionTrack 代码仓库 ↗</a><span>项目入口与当前实现</span></li>
+        <li><a href="<%= rk.sources.repository %>">VisionTrack 代码仓库 ↗</a><span>YOLO 检测与跟踪服务的公开代码</span></li>
         <li><a href="<%= rk.sources.deployment %>">RK3588 板端部署与实测 ↗</a><span>固定版本的回放、精度与摄像头结果</span></li>
         <li><a href="<%= rk.sources.note %>">模型导出与部署笔记</a><span>输入输出契约与推理优化</span></li>
+        <li><a href="<%= rk.sources.learning %>">RK3588 学习导航</a><span>设备树、DMA、摄像头与 AI 推理流水线</span></li>
         <li><a href="<%= rk.sources.fixesRoot %>">Linux 移植与修复仓库 ↗</a><span>视美泰 RK3588 的工程修复记录</span></li>
         <li><a href="<%= rk.sources.fixesIssues %>">移植问题与排查 ↗</a><span>问题背景、原因与处理过程</span></li>
         <li><a href="<%= rk.sources.fixesValidation %>">修复验证记录 ↗</a><span>已完成的验证与对应证据</span></li>
       </ul>
-      <p class="rk-test-note">页面数据整理自上述固定版本文档；原始板端日志、模型文件与完整板端源码未公开。</p>
+      <p class="rk-test-note">性能数据来自固定版本的单路检测实验，未包含双摄关联和 OSNet 特征提取开销。</p>
     </section>
   </article>
 <% if (standalone) { %>

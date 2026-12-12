@@ -1,8 +1,8 @@
 <% const heading = pageKind === 'detail' ? 'h2' : 'h3'; const prefix = `rk-schedule-${pageKind}`; %>
 <section class="rk-section rk-scheduling" id="rk-scheduling" aria-labelledby="rk-scheduling-title">
   <header class="rk-section-heading">
-    <<%= heading %> class="rk-section-title" id="rk-scheduling-title">三核并发调度</<%= heading %>>
-    <p class="rk-prose">原理示意，非实测时间轨迹。三个独立 Context 处理不同帧；轨道表示 Worker 的生命周期，只有 RKNN 推理阶段占用对应 NPU 核。</p>
+    <<%= heading %> class="rk-section-title" id="rk-scheduling-title">单路视频的三核并发调度</<%= heading %>>
+    <p class="rk-prose">这张原理示意图展示三个独立 Context 如何处理同一路视频的不同帧。轨道表示 Worker 的生命周期，只有 RKNN 推理阶段占用对应 NPU 核。</p>
   </header>
   <div class="rk-schedule-legend"><span>□ RGA：预处理</span><span>■ RKNN：推理</span><span>▧ 回收：完成与资源归还</span></div>
   <div class="rk-schedule-scroll" tabindex="0" role="region" aria-label="三个 Worker 的调度原理图，可横向滚动">

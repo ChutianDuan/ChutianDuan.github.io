@@ -48,6 +48,27 @@ test('all five project descriptions and existing evidence remain directly readab
   }
 });
 
+test('dual-camera identity association is available without scripts and separate from single-stream results', () => {
+  for (const page of pages()) {
+    const html = page.data.content;
+    assert.match(html, /双摄像头行人检测与跨镜跟踪[\s\S]*单路回放基准[\s\S]*有效检测速率/);
+    assert.match(html, /href="#rk-cross-camera"/);
+    const section = html.match(/<section[^>]+id="rk-cross-camera"[^>]*>([\s\S]*?)<\/section>/)[1];
+    assert.match(section, /ByteTrack.*局部 ID.*OSNet.*外观特征.*匹配成功.*全局 ID/);
+    assert.doesNotMatch(section, /FPS|MiB/);
+    const diagrams = section.match(/<svg\b[\s\S]*?<\/svg>/g);
+    assert.equal(diagrams.length, 2);
+    for (const diagram of diagrams) {
+      assert.match(diagram, /role="img" aria-labelledby=/);
+      assert.match(diagram, /<title [^>]*>双摄行人跟踪与全局 ID 分配示意<\/title>/);
+      assert.match(diagram, /摄像头 A[\s\S]*局部 ID 7[\s\S]*摄像头 B[\s\S]*局部 ID 12[\s\S]*全局 ID 3/);
+    }
+    assert.match(html, /单路检测实测对比/);
+    assert.match(html, /href="\/notes\/rk3588\/"/);
+    assert.ok(html.includes(data.sources.note));
+  }
+});
+
 test('both pages use the same current benchmark data and preserve source context', () => {
   const changed = structuredClone(data);
   changed.benchmarks.find(run => run.id === 'hybrid').fps = 27.23;

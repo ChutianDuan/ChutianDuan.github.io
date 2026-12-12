@@ -1,6 +1,24 @@
 (() => {
   const initializeKnowledgeNavigation = () => {
     const headingOffset = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-height')) + 18;
+    const article = document.querySelector('.post-body');
+    if (article?.querySelector('.mermaid')) {
+      // NexT replaces the source asynchronously. Mermaid can include its temporary
+      // measurement area in the viewBox, shrinking the diagram to a corner.
+      const fitDiagrams = () => {
+        for (const svg of article.querySelectorAll('div.mermaid > svg')) {
+          const { x, y, width, height } = svg.getBBox();
+          if (!width || !height) continue;
+          svg.setAttribute('viewBox', `${x - 8} ${y - 8} ${width + 16} ${height + 16}`);
+          svg.style.width = `${width + 16}px`;
+          svg.style.maxWidth = 'none';
+        }
+        if (!article.querySelector('code.mermaid, div.mermaid:not(:has(> svg))')) observer.disconnect();
+      };
+      const observer = new MutationObserver(fitDiagrams);
+      observer.observe(article, { childList: true, subtree: true });
+      fitDiagrams();
+    }
     const menuToggle = document.querySelector('.site-nav-toggle .toggle');
     const siteNav = document.querySelector('.site-nav');
     let updateMenu = () => {};

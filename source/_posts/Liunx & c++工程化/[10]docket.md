@@ -1709,7 +1709,7 @@ ENV LD_LIBRARY_PATH=/usr/local/lib:${LD_LIBRARY_PATH}
 本机路径：
 
 ```text
-/Users/me/project/models/model.onnx
+/opt/project/models/model.onnx
 ```
 
 容器内不一定存在。必须显式挂载：

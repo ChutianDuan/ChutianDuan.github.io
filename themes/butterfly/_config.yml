@@ -34,7 +34,6 @@ formal:
    icon: link || the description || color
 social:
    fab fa-github: https://github.com/ChutianDuan || Github || '#24292e'
-   fas fa-envelope: mailto:3383006954@qq.com || Email || '#4a7dbe'
 
 # Image (圖片設置)
 # --------------------------------------

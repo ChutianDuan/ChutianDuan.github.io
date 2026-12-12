@@ -45,7 +45,10 @@ const SERIES = [
   }
 ];
 
-const SERIES_BY_KEY = new Map(SERIES.map(series => [series.key, series]));
+// RK3588 has its own reading order, separate from the seven main topics.
+const BOARD = { key: 'RK3588', label: 'RK3588 专项', anchor: 'rk3588' };
+const INDEX_SERIES = [...SERIES, BOARD];
+const SERIES_BY_KEY = new Map(INDEX_SERIES.map(series => [series.key, series]));
 const collator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
 
 // Editorial references resolve to each post's existing permalink, never a new route.
@@ -101,7 +104,7 @@ const LEARNING_PATHS = {
   'modern-cpp': [['生命周期', 'life'], ['所有权', 'ownership'], ['并发队列', 'queue'], ['API 设计', 'api'], ['测试', 'testing']],
   'parallel-cpp': [['内存模型', 'memory'], ['多线程', 'threads'], ['原子与内存序', 'atomic'], ['访存优化', 'locality'], ['性能分析', 'benchmark']],
   'linux-server': [['Socket', 'socket'], ['TCP', 'tcp'], ['epoll', 'epoll'], ['libevent', 'libevent'], ['服务监测', 'monitoring']],
-  'cpp-engineering': [['CMake', 'cmake'], ['CTest', 'ctest'], ['Sanitizer', 'sanitizer'], ['性能分析', 'performance'], ['容器部署', 'docker']],
+  'cpp-engineering': [['CMake', 'cmake'], ['CTest', 'ctest'], ['Sanitizer', 'sanitizer'], ['性能分析', 'performance'], ['容器部署', 'docker'], ['工业视觉', 'opencv']],
   'ai-model': [['数据治理', 'data'], ['Embedding', 'embedding'], ['检索', 'retrieval'], ['RAG 工程', 'rag'], ['运行验收', 'acceptance']],
   'network-services': [['协议', 'protocol'], ['反向代理', 'proxy'], ['异步接口', 'async'], ['SSE', 'sse']],
   'fighting-netcode': [['系统总览', 'netcode'], ['模拟', 'simulation'], ['网络', 'network'], ['客户端校正', 'client'], ['渲染', 'rendering']]
@@ -146,6 +149,8 @@ const KNOWLEDGE_KEYWORDS = [
   /mysql|redis|数据库|幂等|租户/i,
   /llm|vllm|qwen|显存|大模型|lora/i,
   /onnx|openvino|rknn|量化|模型导出/i,
+  /dma-buf|dmaengine|iommu|v4l2|rga\b/i,
+  /设备树|驱动绑定|gpio|中断处理/i,
   /opencv|图像分割|亚像素|标定|公差|测量/i,
   /rollback|回滚|netcode|tick|权威|确定性|预测|渲染/i,
   /systemd|docker|容器|部署/i,
@@ -154,6 +159,14 @@ const KNOWLEDGE_KEYWORDS = [
 
 let cachedCatalog;
 hexo.extend.filter.register('before_generate', () => { cachedCatalog = null; });
+
+// Let NexT render diagrams before Hexo's highlighter turns them into plain code.
+hexo.extend.filter.register('before_post_render', post => {
+  if (post.mermaid && post.content) {
+    post.content = post.content.replace(/^```mermaid[ \t]*\n([\s\S]*?)^```[ \t]*$/gm,
+      '{% mermaid %}\n$1{% endmermaid %}');
+  }
+}, 5);
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -200,7 +213,7 @@ function comparePosts(left, right) {
 }
 
 function groupedPosts(posts) {
-  const groups = new Map(SERIES.map(series => [series.key, []]));
+  const groups = new Map(INDEX_SERIES.map(series => [series.key, []]));
   for (const post of posts) {
     const group = groups.get(seriesKey(post));
     if (group) group.push(post);
@@ -236,6 +249,9 @@ function readingMinutes(post) {
 
 function displayOrder(post) {
   // The filename number is an existing article identifier, not its reading position.
+  if (seriesKey(post) === BOARD.key) {
+    return post.series_order === 0 ? '导读' : String(post.series_order).padStart(2, '0');
+  }
   const match = fileName(post).match(/^\[(\d+(?:\.\d+)?)\]/);
   return match ? match[1].padStart(2, '0') : '—';
 }
@@ -258,7 +274,7 @@ function buildCatalog(posts) {
     if (!post) throw new Error(`Knowledge navigation target missing: ${source}`);
     return [key, post];
   }));
-  const ordered = SERIES.flatMap(series => groups.get(series.key));
+  const ordered = INDEX_SERIES.flatMap(series => groups.get(series.key));
   const concepts = new Map(posts.map(post => {
     const headings = String(post.content || '').match(/<h[23]\b[^>]*>[\s\S]*?<\/h[23]>/gi) || [];
     const text = `${post.title || ''} ${sourceName(post)} ${headings.join(' ').replace(/<[^>]+>/g, ' ')}`;
@@ -305,8 +321,14 @@ function recommendedPosts(post, catalog) {
 }
 
 function statistics(catalog) {
-  const total = catalog.ordered.length;
-  return `<span>${SERIES.length} 个主专题 · ${total} 篇工程笔记</span><p class="engineering-statistics">全站 ${catalog.total} 篇笔记；另有 Redis 专项与代码练习，可通过<a href="/timeline/">时间归档</a>或搜索查找。</p>`;
+  const boardCount = catalog.groups.get(BOARD.key).length;
+  return `<span>${SERIES.length} 个主专题 · ${catalog.ordered.length - boardCount} 篇工程笔记</span>
+    <p class="engineering-statistics">全站 ${catalog.total} 篇笔记，包括 <a href="/articles/#rk3588">RK3588 专项 ${boardCount} 篇</a>、Redis 与代码练习。后两篇可通过<a href="/timeline/">时间归档</a>或搜索查找。</p>`;
+}
+
+function boardChapter(post) {
+  const [, folder, file] = sourceName(post).split('/');
+  return file ? folder.replace(/^(\d+)-/, '$1　') : '';
 }
 
 function arrowIcon(direction = 'right') {
@@ -316,6 +338,8 @@ function arrowIcon(direction = 'right') {
 
 function knowledgeMap(catalog) {
   const { groups } = catalog;
+  const board = groups.get(BOARD.key);
+  const chapters = [...new Set(board.map(boardChapter).filter(Boolean))];
   const rows = SERIES.map((series, seriesIndex) => {
     const posts = groups.get(series.key);
     const guide = guidePost(posts, series, catalog);
@@ -341,7 +365,7 @@ function knowledgeMap(catalog) {
     <header class="engineering-page-header">
       <div>
         <h1>知识地图</h1>
-        <p>笔记按七个专题整理，每个专题附有阅读顺序和相关文章。</p>
+        <p>从学习路线入手，沿着指南、文章和项目实践继续阅读。</p>
         ${statistics(catalog)}
       </div>
       <nav aria-label="知识地图辅助导航">
@@ -349,6 +373,10 @@ function knowledgeMap(catalog) {
         <a href="/timeline/">按时间浏览</a>
       </nav>
     </header>
+    <nav class="knowledge-board" aria-label="RK3588 专项">
+      <a href="${postHref(board[0])}">RK3588 学习导航 ${arrowIcon()}</a>
+      ${chapters.map(chapter => `<a href="/articles/#rk3588-${chapter.slice(0, 2)}">${escapeHtml(chapter.slice(3))}</a>`).join('')}
+    </nav>
     <div class="knowledge-columns" aria-hidden="true"><span>专题</span><span>描述与学习路线</span><span>指南文章</span><span>精选文章</span></div>
     <div class="knowledge-list">${rows}</div>
   </div>`;
@@ -356,16 +384,23 @@ function knowledgeMap(catalog) {
 
 function articleIndex(catalog) {
   const { groups } = catalog;
-  const jumps = SERIES.map(series => `<a href="#${series.anchor}">${escapeHtml(series.label)}</a>`).join('');
-  const sections = SERIES.map(series => {
+  const jumps = INDEX_SERIES.map(series => `<a href="#${series.anchor}">${escapeHtml(series.label)}</a>`).join('');
+  const sections = INDEX_SERIES.map(series => {
     const posts = groups.get(series.key);
-    const rows = posts.map((post, index) => `<a class="article-index-row" href="${postHref(post)}">
-      <span class="article-index-number">${displayOrder(post, index)}</span>
+    let previousChapter = '';
+    const rows = posts.map(post => {
+      const chapter = series === BOARD ? boardChapter(post) : '';
+      const heading = chapter && chapter !== previousChapter
+        ? `<h3 class="article-index-chapter" id="rk3588-${chapter.slice(0, 2)}">${escapeHtml(chapter)}</h3>` : '';
+      previousChapter = chapter;
+      return `${heading}<a class="article-index-row" href="${postHref(post)}">
+      <span class="article-index-number">${displayOrder(post)}</span>
       <span class="article-index-title">${escapeHtml(shortTitle(post, series))}</span>
       <span class="article-index-path">${escapeHtml(series.label)}</span>
       <time datetime="${formatDate(post.updated || post.date)}">${formatDate(post.updated || post.date)}</time>
       ${arrowIcon()}
-    </a>`).join('');
+    </a>`;
+    }).join('');
     return `<section class="article-index-series" id="${series.anchor}">
       <header><h2>${escapeHtml(series.label)}</h2><span>${posts.length} 篇</span></header>
       <div>${rows}</div>

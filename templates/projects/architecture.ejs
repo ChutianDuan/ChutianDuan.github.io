@@ -1,12 +1,12 @@
 <% const heading = pageKind === 'detail' ? 'h2' : 'h3'; const prefix = `rk-arch-${pageKind}`; %>
 <section class="rk-section rk-architecture" id="rk-architecture" aria-labelledby="rk-architecture-title">
   <header class="rk-section-heading">
-    <<%= heading %> class="rk-section-title" id="rk-architecture-title">系统架构与数据通路</<%= heading %>>
-    <p class="rk-prose">两种采集格式进入不同的设备路径，再把不同帧交给三个独立 Worker。DMA-BUF 共享底层分配，帧租约控制每次读取与归还。</p>
+    <<%= heading %> class="rk-section-title" id="rk-architecture-title">单路检测链路与缓冲共享</<%= heading %>>
+    <p class="rk-prose">单个摄像头可以输出 YUYV 原始帧或 MJPEG 压缩帧。下图按采集格式分别画出两条处理路径。三个独立 Worker 并发处理不同帧，通过 DMA-BUF 共享缓冲，按帧租约归还资源。</p>
   </header>
   <figure class="rk-architecture-figure">
     <svg class="rk-architecture-svg rk-architecture-wide" viewBox="0 0 1200 850" role="img" aria-labelledby="<%= prefix %>-wide-title <%= prefix %>-wide-desc">
-      <title id="<%= prefix %>-wide-title">YUYV 与 MJPEG 输入、三个独立 Worker 和检测跟踪输出</title>
+      <title id="<%= prefix %>-wide-title">单路检测的两种输入格式、三个独立 Worker 和检测跟踪输出</title>
       <desc id="<%= prefix %>-wide-desc">YUYV 经 V4L2 DMA-BUF 直通。MJPEG 经 V4L2 MMAP、一次压缩包复制、MPP 解码为 NV12。不同帧分发给三个分别绑定 NPU Core0、Core1、Core2 的 Worker，各自执行 RGA 预处理并持有独立 RGB 目标和 RKNN Context。检测后进行 Top-K、坐标恢复、ByteTrack 和 JSONL 输出。MPP 的 NV12 另供画框预览路径读取。源帧读取结束后归还，RGB 在推理和后处理结束后回收。</desc>
       <defs><marker id="<%= prefix %>-wide-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 9 5 1 9" fill="none" stroke="#075cff" stroke-width="1.5"/></marker></defs>
       <g font-size="17" fill="#0b0e14">
@@ -39,7 +39,7 @@
       </g>
     </svg>
     <svg class="rk-architecture-svg rk-architecture-compact" viewBox="0 0 400 1570" role="img" aria-labelledby="<%= prefix %>-compact-title <%= prefix %>-compact-desc">
-      <title id="<%= prefix %>-compact-title">窄屏数据通路：两路输入、三个并行 Worker 与输出</title>
+      <title id="<%= prefix %>-compact-title">单路检测的两种输入格式、三个并行 Worker 与输出</title>
       <desc id="<%= prefix %>-compact-desc">YUYV 直接共享 V4L2 DMA-BUF。MJPEG 经过 MMAP、一次压缩包复制和 MPP，得到 NV12。等待槽向三个独立 Worker 分发不同帧，每个 Worker 依次执行 RGA、独立 RGB 缓冲和绑定对应 NPU 核的 RKNN。结果进入坐标恢复、ByteTrack 和 JSONL。源图像与 RGB 目标按各自使用完成时点归还。</desc>
       <defs><marker id="<%= prefix %>-compact-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 9 5 1 9" fill="none" stroke="#075cff" stroke-width="1.5"/></marker></defs>
       <g font-size="18" fill="#0b0e14">

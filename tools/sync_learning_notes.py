@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import argparse
 import math
-import os
 import re
 import shutil
 import urllib.parse
@@ -46,7 +45,15 @@ SERIES_LABELS = {
     "AI模型开发": "AI 模型开发",
     "网络服务实战": "网络服务实战",
     "实时竞技游戏开发": "实时竞技游戏开发",
+    "RK3588": "RK3588",
 }
+
+PRIVATE_PATH = re.compile(r"简历|求职|面试|个人信息|联系方式|隐私|备份|resume|(?:^|/)cv[./]", re.I)
+PRIVATE_CONTENT = re.compile(
+    r"简历|求职|自我介绍|教育经历|工作经历|mailto:|(?-i:/Users/|/Volumes/)|file://"
+    r"|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?<!\d)1[3-9]\d{9}(?!\d)|-----BEGIN [^\n]*PRIVATE KEY",
+    re.I,
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -56,6 +63,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--source", required=True, help="Source notes root")
     parser.add_argument("--posts", required=True, help="Target Hexo posts root")
     parser.add_argument("--assets", required=True, help="Target Hexo image root")
+    parser.add_argument("--include", action="append", type=Path,
+                        help="Reviewed file relative to the learning folder. Repeat for more files. "
+                             "By default only refresh newer versions of published posts.")
     return parser.parse_args()
 
 
@@ -220,14 +230,36 @@ def rewrite_markdown_links(
     return pattern.sub(replace, content)
 
 
-def collect_paths(source_root: Path) -> tuple[list[Path], list[Path]]:
+def post_relative(path: Path) -> Path:
+    if path.parts[:2] == ("RK3588", "RK3588学习"):
+        path = Path("RK3588", *path.parts[2:])
+    return path.with_name(note_output_name(path))
+
+
+def source_relative(path: Path) -> Path:
+    if path.parts[0] == "RK3588":
+        return Path("RK3588", "RK3588学习", *path.parts[1:])
+    return path
+
+
+def collect_paths(source_root: Path, selected: list[Path]) -> tuple[list[Path], list[Path]]:
+    """Check all inputs before copying anything. Never walk the private note collection."""
     notes: list[Path] = []
     assets: list[Path] = []
-    for path in sorted(source_root.rglob("*")):
+    for relative in sorted(set(selected)):
+        path = source_root / relative
+        if (not relative.parts or relative.parts[0] not in SERIES_LABELS
+                or any(part.startswith(".") for part in relative.parts)
+                or PRIVATE_PATH.search(relative.as_posix()) or path.resolve() != path):
+            raise ValueError("Only reviewed files inside public learning series are allowed")
         if is_text_note(path):
+            if PRIVATE_CONTENT.search(urllib.parse.unquote(path.read_text(encoding="utf-8"))):
+                raise ValueError("Potential personal data found in selected note")
             notes.append(path)
         elif is_asset(path):
             assets.append(path)
+        else:
+            raise ValueError("Expected a Markdown note or an approved image")
     return notes, assets
 
 
@@ -253,7 +285,7 @@ def sync_notes(
 ) -> int:
     count = 0
     for note in notes:
-        relative_path = note.relative_to(source_root)
+        relative_path = post_relative(note.relative_to(source_root))
         raw_content = note.read_text(encoding="utf-8")
         content = clean_content(raw_content)
         title = title_from_content(content, note.stem or note.name)
@@ -286,7 +318,12 @@ def sync_notes(
             series_order,
         )
 
-        target_path = post_root / relative_path.parent / note_output_name(relative_path)
+        target_path = post_root / relative_path
+        if target_path.exists():
+            previous = target_path.read_text(encoding="utf-8").split("\n---\n", 1)[0]
+            date = re.search(r"^date: .+$", previous, re.MULTILINE)
+            if date:
+                front_matter = re.sub(r"^date: .+$", date.group(), front_matter, flags=re.MULTILINE)
         target_path.parent.mkdir(parents=True, exist_ok=True)
         target_path.write_text(front_matter + content, encoding="utf-8")
         count += 1
@@ -294,7 +331,7 @@ def sync_notes(
 
 
 def read_series_orders(post_root: Path) -> dict[str, int | float]:
-    """Snapshot editorial orders before the sync replaces its output directory."""
+    """Preserve editorial order even if a filename suggests a different number."""
     orders: dict[str, int | float] = {}
     for post in post_root.rglob("*.md"):
         text = post.read_text(encoding="utf-8")
@@ -324,23 +361,35 @@ def main() -> int:
         raise FileNotFoundError(f"Source notes root does not exist: {source_root}")
 
     existing_series_orders = read_series_orders(post_root)
-    if post_root.exists():
-        shutil.rmtree(post_root)
-    if asset_root.exists():
-        shutil.rmtree(asset_root)
+    note_link_map = {}
+    newer = []
+    for post in post_root.rglob("*.md"):
+        relative = source_relative(post.relative_to(post_root))
+        header = post.read_text(encoding="utf-8").split("\n---\n", 1)[0]
+        permalink = re.search(r"^permalink: (.+)$", header, re.MULTILINE)
+        if not permalink:
+            continue
+        source = source_root / relative
+        note_link_map[source] = permalink.group(1).strip("\"'")
+        if not args.include and relative.parts[0] in SERIES_LABELS and source.is_file():
+            updated = re.search(r"^updated: (.+)$", header, re.MULTILINE)
+            if updated and int(source.stat().st_mtime) > datetime.fromisoformat(updated.group(1)).timestamp():
+                newer.append(relative)
 
-    notes, assets = collect_paths(source_root)
-    note_link_map = {
-        note.resolve(): build_permalink(note.relative_to(source_root))
-        for note in notes
+    notes, assets = collect_paths(source_root, args.include or newer)
+    for note in notes:
+        relative = post_relative(note.relative_to(source_root))
+        note_link_map.setdefault(note, build_permalink(relative))
+    if len(set(note_link_map.values())) != len(note_link_map):
+        raise ValueError("Duplicate note permalink")
+    asset_link_map = {
+        source_root / image.relative_to(asset_root): "/img/notes/学习/" + image.relative_to(asset_root).as_posix()
+        for image in asset_root.rglob("*") if is_asset(image)
     }
-    asset_link_map = sync_assets(source_root, asset_root, assets)
+    asset_link_map.update(sync_assets(source_root, asset_root, assets))
     note_count = sync_notes(source_root, post_root, notes, note_link_map, asset_link_map, existing_series_orders)
 
-    print(
-        f"Synced {note_count} notes and {len(assets)} assets "
-        f"from {source_root} into {post_root}."
-    )
+    print(f"Synced {note_count} notes and {len(assets)} assets.")
     return 0
 
 

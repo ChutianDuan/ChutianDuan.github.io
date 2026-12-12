@@ -1,7 +1,7 @@
 ---
 title: "AX=XB 手眼标定：坐标变换与 OpenCV 实践"
 date: 2026-10-03 17:09:47
-updated: 2026-10-03 17:09:47
+updated: 2026-10-20 10:55:33
 categories:
   - "学习"
   - "Linux 与 C++ 工程化"
@@ -107,7 +107,7 @@ API 接收每个姿态的绝对变换列表，会在算法中使用相对运动�
 Cᵢ = X⁻¹ Gᵢ⁻¹ Y
 ```
 
-这使输入严格满足眼在手上模型，不需要相机或机械臂。下载 [CMakeLists.txt](/assets/screw-metrology/examples/CMakeLists.txt)、[camera_calibration.cpp](/assets/screw-metrology/examples/camera_calibration.cpp) 和 [handeye_calibration.cpp](/assets/screw-metrology/examples/handeye_calibration.cpp)，放在同一目录运行：
+这使输入严格满足眼在手上模型，不需要相机或机械臂。按[示例说明](/notes/liunx-c-工程化/opencv工业视觉示例/)下载完整源码，在同一目录构建。[手眼程序](/assets/screw-metrology/examples/handeye_calibration.cpp) 与[相机程序](/assets/screw-metrology/examples/camera_calibration.cpp) 也可单独阅读。
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
@@ -154,7 +154,65 @@ P_b = T_b_g · T_g_c · P_c
 
 但一个二维像素本身只有视线方向，没有深度。要得到 P_c，还需要深度、已知平面约束或对象几何。ScrewMetrology 的二维质心和无向主轴不能直接当成六自由度抓取位姿；AX=XB 也不会替系统补出这些信息。
 
-## 8. 参考资料
+> 以下工业扩展使用单独的[配套示例](/notes/liunx-c-工程化/opencv工业视觉示例/)，与前文的项目测试分开验证。
+
+## 8. 工业扩展：眼在手外必须重新建立闭环
+
+眼在手外时，相机相对基座固定，标定板刚性安装在末端。继续使用原文的坐标约定，设：
+
+```text
+G_i = T_b_g(i)       机器人末端到基座
+C_i = T_c_t(i)       标定板到相机
+X   = T_b_c          未知固定相机到基座
+Y   = T_g_t          未知固定标定板到末端
+
+G_i · Y = X · C_i
+G_i⁻¹ · X · C_i = Y
+```
+
+令 `D_i=G_i⁻¹`，得到与眼在手上同形式的 `D_i X C_i=Y`。因此可向 `calibrateHandEye` 的第一组输入传入 `T_g_b`、第二组仍传入 `T_c_t`，返回矩阵在这一重定义中表示 `T_b_c`。API 参数名仍叫 gripper2base/cam2gripper，但物理坐标角色已被重新解释，必须在应用变量名和文件元数据中写清。
+
+按同样顺序取两个姿态，有 `A=G_j G_i⁻¹`、`B=C_j C_i⁻¹`，满足 `AX=XB`。不要只因为输出数值“像基座坐标”就确认方向。
+
+```sh
+./build/handeye_calibration --eye-to-hand
+```
+
+新增合成分支按 `C_i=X⁻¹G_iY` 生成观测，并检查恢复的 X、`G_i⁻¹XC_i` 闭环和 AX=XB 残差，沿用无噪声实验 1e-7 的数值门限。原文无参数运行仍验证眼在手上；这两个分支均未接入机器人。
+
+## 9. 工业扩展：PnP 质量与多解
+
+平面标定板可能存在多个候选位姿，尤其接近正视、板在画面中很小或角点有噪声时。需要比较 `solvePnPGeneric` 及适用方法返回的候选，而不是假设每张图只有唯一可信姿态。
+
+| 检查 | 目的 |
+| --- | --- |
+| 角点数量、排序、空间覆盖 | 防止错误对应与局部不稳定 |
+| 方法的几何要求 | IPPE 面向平面；IPPE_SQUARE 还有特定四点与顺序要求 |
+| 所有板点在相机前方 | 排除明显非物理解 |
+| 重投影与独立结构误差 | 排除数值拟合差的解 |
+| 预期工作空间与连续性 | 辅助发现姿态翻转，不替代几何证据 |
+
+`solvePnP` 返回物体→相机；三维点单位决定平移单位。检查完整点集深度，而非只看 `tvec.z>0`。若多解在当前观测下无法分辨，应补充倾斜姿态或信息，不要静默选一个导致手眼链不一致的解。
+
+## 10. 工业扩展：时间配对、独立验证与误差定位
+
+每条采集记录至少包含图像 ID、曝光时间戳、机器人位姿时间戳、末端定义、长度单位及旋转约定。优先在机器人停止且稳定后采集；连续运动下需要更严格的时钟同步和曝光区间解释。
+
+将不同时间的机器人姿态与图像凑成一对，仍能得到形式合法的矩阵，却不满足物理闭环。长曝光还可能把运动姿态平均，不能只插值一个时间点就自动修复。
+
+训练完成后，用未参与求解的姿态验证固定量：眼在手上检查 `G_iXC_i`，眼在手外检查 `G_i⁻¹XC_i`。对闭环旋转用相对旋转角，平移用独立的毫米距离，分别报告分布；残差小也不等于绝对抓取精度已获验证。
+
+| 现象 | 优先怀疑 |
+| --- | --- |
+| 位移差约1000倍 | m/mm 混用、标定板尺寸 |
+| 方向整体反转 | 变换方向、左/右乘、矩阵转置 |
+| 训练闭环好，独立姿态差 | 姿态覆盖不足、过拟合或配对问题 |
+| 运动中差，静止时好 | 时间同步、曝光、机器人尚未稳定 |
+| 图像坐标准，机器人点偏 | TCP、基座定义、深度/平面转换 |
+
+先用已知合成变换验证软件，再用静止独立姿态检查链路，最后验证任务空间中的实际目标点。真实抓取还需要工具中心和安全运动等其他条件，本章只负责坐标与标定知识。
+
+## 11. 参考资料
 
 - [OpenCV calibrateHandEye：方向定义及眼在手上/手外推导](https://docs.opencv.org/4.13.0/d9/d0c/group__calib3d.html)。
 - [OpenCV 官方手眼标定测试](https://github.com/opencv/opencv/blob/4.13.0/modules/calib3d/test/test_calibration_hand_eye.cpp)。

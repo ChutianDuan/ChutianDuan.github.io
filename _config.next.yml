@@ -31,7 +31,7 @@ sidebar:
   offset: 12
 
 avatar:
-  url: /img/me.jpg
+  url: ''
   rounded: false
   rotated: false
 
@@ -39,7 +39,6 @@ site_state: true
 
 social:
   GitHub: https://github.com/ChutianDuan || fab fa-github
-  E-Mail: mailto:3383006954@qq.com || fa fa-envelope
 
 social_icons:
   enable: true

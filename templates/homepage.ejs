@@ -1,5 +1,5 @@
 <% const count = homepage.projects.length; const number = index => String(index + 1).padStart(2, '0'); const metric = value => Number.isFinite(value) ? value.toFixed(2) : '未测试'; %>
-<link rel="stylesheet" href="/assets/portfolio/portfolio.css?v=2">
+<link rel="stylesheet" href="/assets/portfolio/portfolio.css?v=3">
 <section class="home-showcase" id="top" aria-label="工程项目展台">
   <h1 class="showcase-page-title">工程项目展台</h1>
   <div class="showcase-stage">
@@ -10,22 +10,25 @@
         <h2 class="showcase-slogan"><% project.slogan.forEach(line => { %><span><%= line %></span><% }); %></h2>
         <p class="showcase-intro"><%= project.intro %></p>
         <ul class="showcase-tags" aria-label="技术栈"><% project.tags.forEach(tag => { %><li><%= tag %></li><% }); %></ul>
-        <% if (project.id === 'rk3588') { %>
-        <dl class="showcase-metrics" aria-label="RK3588 Hybrid 回放实测">
-          <div><dt>JPEG 回放实测</dt><dd><%= metric(hybrid.fps) %><% if (Number.isFinite(hybrid.fps)) { %> <small>FPS</small><% } %></dd></div>
-          <div><dt>混合精度模型</dt><dd><%= metric(hybrid.modelMib) %><% if (Number.isFinite(hybrid.modelMib)) { %> <small>MiB</small><% } %></dd></div>
-        </dl>
-        <p class="showcase-test-note"><%= rk.replay.date %> · <%= hybrid.label %> · <%= rk.replay.inputSize %> · 单路交通 JPEG 回放 <%= Math.round(rk.replay.durationSeconds / 60) %> 分钟，检测速率受约 <%= Math.round(rk.replay.inputFps) %> FPS 输入限制。<a href="<%= rk.sources.deployment %>">测试条件与实测记录 ↗</a></p>
-        <% } %>
         <div class="showcase-actions">
           <a class="portfolio-button primary showcase-primary" href="<%= project.href %>">查看项目<svg aria-hidden="true" viewBox="0 0 20 20"><path d="M5 15 15 5M5 5h10v10"></path></svg></a>
           <a class="portfolio-button showcase-source" href="<%= project.source %>" target="_blank" rel="noopener noreferrer">源码<svg aria-hidden="true" viewBox="0 0 20 20"><path d="M5 15 15 5M5 5h10v10"></path></svg></a>
         </div>
+        <% if (project.id === 'rk3588') { %>
+        <div class="showcase-benchmark">
+          <h3 id="showcase-benchmark-title">单路回放基准</h3>
+          <dl class="showcase-metrics" aria-labelledby="showcase-benchmark-title">
+            <div><dt>有效检测速率</dt><dd><%= metric(hybrid.fps) %><% if (Number.isFinite(hybrid.fps)) { %> <small>FPS</small><% } %></dd></div>
+            <div><dt>混合精度模型</dt><dd><%= metric(hybrid.modelMib) %><% if (Number.isFinite(hybrid.modelMib)) { %> <small>MiB</small><% } %></dd></div>
+          </dl>
+          <p class="showcase-test-note"><%= rk.replay.date %> · <%= hybrid.label %> · <%= rk.replay.inputSize %> · 单路交通 JPEG 回放 <%= Math.round(rk.replay.durationSeconds / 60) %> 分钟，检测速率受约 <%= Math.round(rk.replay.inputFps) %> FPS 输入限制。<a href="<%= rk.sources.deployment %>">测试记录 ↗</a></p>
+        </div>
+        <% } %>
       </div>
       <figure class="showcase-visual">
         <picture class="showcase-cover">
-          <source type="image/webp" srcset="/assets/portfolio/covers/<%= project.cover || project.id %>-480.webp 480w, /assets/portfolio/covers/<%= project.cover || project.id %>-960.webp 960w" sizes="(max-width: 1020px) calc(100vw - 40px), 620px">
-          <img class="showcase-cover-image" src="/assets/portfolio/covers/<%= project.cover || project.id %>-960.webp" width="1440" height="900" loading="<%= index === 0 ? 'eager' : 'lazy' %>" decoding="async"<% if (index === 0) { %> fetchpriority="high"<% } %> alt="<%= project.name %> 项目封面">
+          <source type="image/webp" srcset="/assets/portfolio/covers/<%= project.cover || project.id %>-480.webp 480w, /assets/portfolio/covers/<%= project.cover || project.id %>-960.webp 960w" sizes="(max-width: 1020px) calc(100vw - 40px), 680px">
+          <img class="showcase-cover-image" src="/assets/portfolio/covers/<%= project.cover || project.id %>-960.webp" width="960" height="600" loading="<%= index === 0 ? 'eager' : 'lazy' %>" decoding="async"<% if (index === 0) { %> fetchpriority="high"<% } %> alt="<%= project.coverAlt || project.name + ' 项目封面' %>">
         </picture>
       </figure>
     </section>
@@ -47,7 +50,6 @@
         <span class="showcase-tab-index"><%= number(index) %></span>
         <img class="showcase-tab-thumbnail" src="/assets/portfolio/covers/<%= project.cover || project.id %>-480.webp" width="96" height="60" alt="" loading="lazy" decoding="async">
         <span class="showcase-tab-title"><%= project.name %></span>
-        <span class="showcase-tab-state" aria-hidden="true">当前</span>
       </button>
       <% }); %>
     </div>

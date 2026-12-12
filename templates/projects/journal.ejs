@@ -20,7 +20,7 @@ const journal = [
       ['问题', '单路视频需要在有界资源内持续处理，检测耗时和完成顺序不能阻塞采集或污染较新的跟踪状态。'],
       ['分析', '三个 Worker 处理的是不同帧，各自持有独立 RKNN Context、RGA 预处理目标和输入输出缓冲。'],
       ['方案', 'Context 分别绑定 NPU Core0 / 1 / 2；等待槽保留最新帧，以帧序号和时间水位拒绝迟到结果，再由 ByteTrack 校正轨迹。'],
-      ['验证', `Hybrid 在同场景长测中完成 ${hybrid.inferredFrames.toLocaleString('en-US')} / ${hybrid.inputFrames.toLocaleString('en-US')} 帧检测，结果全部接受；该速率受约 30 FPS 的输入限制。`]
+      ['验证', `Hybrid 在 ${rk.replay.inputSize} 的单路 JPEG 回放中完成 ${hybrid.inferredFrames.toLocaleString('en-US')} / ${hybrid.inputFrames.toLocaleString('en-US')} 帧检测，全部结果均被接纳。速率受约 ${Math.round(rk.replay.inputFps)} FPS 的输入限制。`]
     ],
     source: rk.sources.deployment,
     sourceLabel: '多 Context 调度与接纳计数'

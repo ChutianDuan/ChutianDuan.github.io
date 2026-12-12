@@ -5,17 +5,19 @@
       <<%= titleTag %> class="rk-project-title" id="rk-project-title"><%= rk.title %></<%= titleTag %>>
       <p class="rk-project-subtitle"><%= rk.subtitle %></p>
       <p class="rk-intro"><%= rk.summary %></p>
-      <dl class="rk-key-metrics">
+      <div class="portfolio-tags rk-tags"><% rk.tags.forEach(tag => { %><span><%= tag %></span><% }); %></div>
+      <p class="rk-baseline-label" id="rk-baseline">单路回放基准</p>
+      <dl class="rk-key-metrics" aria-labelledby="rk-baseline">
         <div><dt>有效检测速率</dt><dd><%= format(featured.fps) %><% if (Number.isFinite(featured.fps)) { %> <small>FPS</small><% } %></dd></div>
         <div><dt>混合精度模型</dt><dd><%= format(featured.modelMib) %><% if (Number.isFinite(featured.modelMib)) { %> <small>MiB</small><% } %></dd></div>
         <div><dt>平均 RSS</dt><dd><%= format(featured.rssMib) %><% if (Number.isFinite(featured.rssMib)) { %> <small>MiB</small><% } %></dd></div>
       </dl>
       <p class="rk-test-note"><%= rk.replay.date %> · <%= featured.label %> · <%= rk.replay.inputSize %> · 单路交通 JPEG 回放 <%= Math.round(rk.replay.durationSeconds / 60) %> 分钟 · <%= rk.replay.workers %>。检测速率受约 <%= Math.round(rk.replay.inputFps) %> FPS 输入限制。</p>
-      <div class="portfolio-tags rk-tags"><% rk.tags.forEach(tag => { %><span><%= tag %></span><% }); %></div>
       <div class="portfolio-actions rk-actions">
         <a class="portfolio-button primary" href="<%= rk.sources.repository %>">GitHub 仓库</a>
         <a class="portfolio-button" href="<%= rk.sources.deployment %>">部署与实测记录</a>
-        <a class="portfolio-button" href="<%= rk.sources.note %>">技术笔记</a>
+        <a class="portfolio-button" href="<%= rk.sources.learning %>">RK3588 笔记</a>
+        <a class="portfolio-button" href="<%= rk.sources.note %>">模型部署笔记</a>
         <% if (pageKind === 'index') { %><a class="portfolio-button" href="/projects/rk3588/">深入专题</a><% } %>
       </div>
     </div>

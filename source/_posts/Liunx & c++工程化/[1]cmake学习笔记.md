@@ -330,7 +330,7 @@ target_include_directories(greeting PUBLIC
 )
 ```
 
-在源码树使用 target 时展开 `BUILD_INTERFACE`；导出并安装 target 后，由消费者使用 `INSTALL_INTERFACE`。安装接口应使用相对安装前缀的路径，不要把 `/Users/name/project/include` 或 `/home/name/project/include` 写进发布包。
+在源码树使用 target 时展开 `BUILD_INTERFACE`；导出并安装 target 后，由消费者使用 `INSTALL_INTERFACE`。安装接口应使用相对安装前缀的路径，不要把 `/opt/project/include` 或 `/home/name/project/include` 写进发布包。
 
 本文的最小示例安装了产物和头文件，但没有生成完整的 `GreetingConfig.cmake` 包配置。若要让另一个项目通过：
 
@@ -621,7 +621,7 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall")
 ### 硬编码本机绝对路径
 
 ```cmake
-include_directories(/Users/alice/local/include)
+include_directories(/opt/local/include)
 ```
 
 这会破坏其他开发机、CI、安装包和交叉编译。使用 imported target、toolchain、cache 变量和项目相对路径。

@@ -1,13 +1,15 @@
 title: 视觉部署与 C++ 系统实践
-description: 无名的工程笔记，记录 RK3588 视觉模型部署、C++ 网络服务和 AI 应用的实现、调试与性能验证。
+description: 无名的工程笔记，记录 RK3588 双摄跟踪、OSNet 行人重识别、C++ 网络服务和 AI 应用的实现与验证。
 projects:
   - id: rk3588
+    cover: rk3588-dual
+    coverAlt: RK3588 开发板与两个摄像头视角下的同一位行人
     name: RK3588 VisionTrack
     slogan:
-      - 让视觉模型，
-      - 在边缘端运行。
-    intro: 从摄像头采集到目标跟踪，记录边缘视觉系统的实现与验证。
-    tags: [RK3588, C++, RKNN]
+      - 双摄像头，
+      - 跨镜跟踪同一目标。
+    intro: YOLO 检测两路画面中的行人。系统用 OSNet 提取外观特征，为匹配的轨迹分配同一个全局 ID。
+    tags: [RK3588, YOLO, OSNet, RKNN]
     href: /projects/#yolo-tracking-service
     source: https://github.com/ChutianDuan/Yolo
   - id: rag

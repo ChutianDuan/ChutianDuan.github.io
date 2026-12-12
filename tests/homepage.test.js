@@ -58,6 +58,15 @@ test('the RK panel is initially readable and other panels remain hidden until se
   assert.match(html, /class="showcase-rail"[^>]*\shidden/);
 });
 
+test('the RK cover and introduction describe pedestrian association before the single-stream baseline', () => {
+  const html = page().data.content;
+  const panel = html.match(/<section[^>]+id="showcase-panel-rk3588"[^>]*>([\s\S]*?)<\/section>/)[1];
+  assert.match(panel, /双摄像头，[\s\S]*跨镜跟踪同一目标。/);
+  assert.match(panel, /YOLO.*行人.*OSNet.*外观特征.*全局 ID/);
+  assert.match(panel, /rk3588-dual-960\.webp[^>]*alt="[^"]*行人"/);
+  assert.match(panel, /查看项目[\s\S]*单路回放基准[\s\S]*有效检测速率/);
+});
+
 test('homepage RK metrics and provenance come from the shared benchmark', () => {
   const changed = structuredClone(rk);
   const hybrid = changed.benchmarks.find(run => run.id === 'hybrid');
