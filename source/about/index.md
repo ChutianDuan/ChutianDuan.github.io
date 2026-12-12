@@ -30,6 +30,7 @@ header: false
       <a class="portfolio-button primary" href="/projects/">查看项目</a>
       <a class="portfolio-button" href="/articles/">技术文章</a>
       <a class="portfolio-button" href="https://github.com/ChutianDuan">GitHub</a>
+      <a class="portfolio-button" href="mailto:3383006954@qq.com">邮件联系</a>
     </div>
   </section>
 </section>
