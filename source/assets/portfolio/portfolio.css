@@ -611,7 +611,13 @@ html:has(.projects-page) { scroll-behavior: auto; }
 .post-body .case-section .case-diagram { margin-block: 32px 44px; }
 .post-body .projects-page :is(.project-feature, .case-hero) .case-diagram { margin-block: 0; }
 .projects-page :is(.project-feature, .case-hero) .case-diagram > a { padding: 0; }
-.case-hero .case-diagram { scroll-margin-top: 28px; }
+/* Anchor the whole grid row so the adjacent title stays below the sticky header. */
+.projects-page .case-hero .case-diagram {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
 .projects-page .case-diagram > a { background: white; padding: 14px; }
 .case-diagram nav { display: flex; flex-wrap: wrap; gap: 0 32px; margin-top: 8px; }
 .case-diagram nav a { align-items: center; display: flex; font-size: .94rem; gap: 8px; min-height: 44px; }
