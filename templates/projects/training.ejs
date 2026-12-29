@@ -1,0 +1,51 @@
+<%
+const metrics = [
+  { key: 'loss', label: '训练损失', domain: [[0, .1], [0, .024]], decimals: 3, precision: 4, stride: 50 },
+  { key: 'accuracy', label: '验证准确率', domain: [[88, 92], [88, 92]], decimals: 0, precision: 2, stride: 500, multiplier: 100, unit: '%' },
+  { key: 'learningRate', label: '学习率', domain: [[0, 10], [0, 3]], decimals: 2, precision: 3, stride: 50, multiplier: 100000, unit: ' ×10⁻⁵' }
+];
+const selected = rag.training.map(t => (t.accuracy.indexOf(Math.max(...t.accuracy)) + 1) * 500);
+const last = rag.training[1];
+%>
+<section class="case-section" id="rag-training">
+  <%- include('heading', { section: 'rag-training', title: '两阶段 LoRA 的训练曲线' }) %>
+  <p class="section-lead">冻结基座，在注意力和前馈层学习低秩增量。第二阶段接着第一阶段的适配器训练，换用新的优化器和学习率计划，两次训练各自计步。</p>
+  <div class="formula-row">
+    <div><span>低秩增量</span><span class="equation">ΔW = (α / r) BA</span><p>秩 r = 32，缩放参数 α = 64，dropout 为 0.05。</p></div>
+    <div><span>三元组损失</span><span class="equation">L = max(0, m + s<sub>−</sub> − s<sub>+</sub>)</span><p>正例的余弦相似度 s<sub>+</sub> 比负例 s<sub>−</sub> 高出间隔 m 后，该样本损失归零。</p></div>
+  </div>
+  <div class="training-charts" data-switch>
+    <div class="section-toolbar">
+      <h3>按优化步查看日志</h3>
+      <%- include('switcher', { label: '训练曲线指标', options: metrics.map(m => [m.key, m.label]) }) %>
+    </div>
+    <% metrics.forEach(m => { %>
+    <div class="plot-grid" data-view="<%= m.key %>">
+      <% rag.training.forEach((t, i) => { %>
+      <%- include('plot', {
+        title: '0' + (i + 1) + ' / ' + rag.stages[i].name,
+        metric: m.label + (m.unit || ''), axis: 'Step', points: t[m.key].map(v => Number.isFinite(v) ? v * (m.multiplier || 1) : null),
+        domain: m.domain[i], xTicks: i ? [0, 2000, 4000, 6000, 8000] : [0, 1000, 2000, 3000, 4000, 5000],
+        stride: m.stride, end: t.steps, initial: selected[i], unit: m.unit || '', precision: m.precision, decimals: m.decimals
+      }) %>
+      <% }); %>
+    </div>
+    <% }); %>
+    <p class="experiment-note">损失和学习率每 50 步记录一次，验证每 500 步一次。横轴到实际训练结束，曲线只画到最后一个采样点。两图分别标尺，初始读数取各自首次达到最高验证准确率的步数。<a href="<%= rag.sources.history %>">查看原始日志</a></p>
+  </div>
+  <div class="case-split case-subsection">
+    <div>
+      <h3>训练损失继续降，该留哪一步？</h3>
+      <% if (last.accuracy.length && last.accuracy.every(Number.isFinite) && last.loss.every(Number.isFinite)) { %>
+      <p class="insight">第二阶段从第 <strong><%= number(selected[1]) %></strong> 步走到第 <%= number(last.accuracy.length * 500) %> 步，损失从 <%= fixed(last.loss[selected[1] / 50 - 1], 4) %> 降到 <%= fixed(last.loss[last.accuracy.length * 10 - 1], 4) %>，验证准确率却从 <strong><%= percent(Math.max(...last.accuracy)) %></strong> 降到 <%= percent(last.accuracy.at(-1)) %>。我选用前一个检查点做检索复评。</p>
+      <% } %>
+      <p class="experiment-note">2 × RTX 3090，FP16，序列上限 256 token，896 维归一化向量，种子 42。每卡批量 × 梯度累积分别为 4 × 4 和 8 × 2，有效批量均为 32。显存为两卡中较高的峰值分配量。<a href="<%= rag.sources.training %>">训练参数</a></p>
+    </div>
+    <%- include('figure', { kind: rag.id, item: rag.figures.overview }) %>
+  </div>
+  <%- include('table', {
+    caption: 'KaLM-Embedding-0.5B · 训练配置与成本',
+    columns: ['训练阶段', '三元组', '轮次', '设定学习率', '间隔 m', '选点 / 总步数', '显存峰值', '训练时长'],
+    rows: rag.training.map((t, i) => [rag.stages[i].name, number(t.samples), t.epochs, t.rate, fixed(t.margin), number(selected[i]) + ' / ' + number(t.steps), fixed(rag.stages[i].memory) + ' GiB', rag.stages[i].time])
+  }) %>
+</section>

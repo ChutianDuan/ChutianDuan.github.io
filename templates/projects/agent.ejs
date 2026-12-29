@@ -1,0 +1,41 @@
+<section class="case-section" id="rag-agent">
+  <%- include('heading', { section: 'rag-agent', title: '回放一次带引用的 Agent 问答' }) %>
+  <p class="section-lead agent-question"><%= rag.agent.question %></p>
+  <div class="case-split agent-replay">
+    <div data-steps>
+      <div class="section-toolbar">
+        <h3>执行轨迹</h3>
+        <%- include('controls', { label: '回放交付手册问答' }) %>
+      </div>
+      <ol class="trace-list">
+        <% rag.agent.trace.forEach(([step, detail, time], i) => { %>
+        <li data-step="<%= i %>"><span>0<%= i + 1 %></span><div><strong><%= step %></strong><p><%= detail %></p></div><b><%= time || '' %></b></li>
+        <% }); %>
+      </ol>
+      <p class="experiment-note">按这次请求的六个界面节点依次演示。耗时来自该次工作台记录，播放间隔仅方便阅读。<a href="<%= rag.sources.workbench %>">案例与文档原文</a></p>
+    </div>
+    <%- include('figure', { kind: rag.id, item: rag.figures.agent }) %>
+  </div>
+  <div class="case-subsection evidence">
+    <h3>从回答定位到《交付手册》</h3>
+    <p class="case-prose">这次检索返回 4 条引用。下面选取手册里的两段，分别核对验收安排和备份周期。</p>
+    <div class="method-notes">
+      <div>
+        <h4>回答要点</h4>
+        <% rag.agent.citations.forEach((cite, i) => { %>
+        <p><strong><%= cite.title %></strong><%= cite.answer %> <a id="answer-<%= i + 1 %>" href="#evidence-<%= i + 1 %>">查看原文 <%= i + 1 %><%- include('icon', { icon: 'arrow' }) %></a></p>
+        <% }); %>
+      </div>
+      <div>
+        <h4>交付手册.md</h4>
+        <% rag.agent.citations.forEach((cite, i) => { %>
+        <blockquote tabindex="-1" id="evidence-<%= i + 1 %>"><p><%= cite.excerpt %></p><a href="#answer-<%= i + 1 %>">返回<%= cite.title %></a></blockquote>
+        <% }); %>
+      </div>
+    </div>
+  </div>
+  <div class="method-notes">
+    <p><strong>检索权限</strong>需要查正文时，后端用原问题先调用一次 <code>knowledge_search</code>。只查元数据时，可列出就绪文档、读文档详情或查询历史引用，正文检索从模型声明和执行白名单同时移除。<a href="<%= rag.sources.agent %>">四种只读工具</a></p>
+    <p><strong>保存与恢复</strong>工具循环默认最多 3 步，预算耗尽可禁用工具做最后一次总结。按文档和切片 ID 去重，答案与引用一起提交。SSE 断开可带原 trace_id 和 Last-Event-ID 回到同一进程，已完成的流默认最多保留 15 分钟。<a href="<%= rag.sources.api %>">流式协议</a></p>
+  </div>
+</section>

@@ -1,0 +1,25 @@
+<section class="case-section" id="rk-monitor">
+  <%- include('heading', { section: 'rk-monitor', title: '连续运行十分钟，观察尾延迟' }) %>
+  <div class="case-split">
+    <div>
+      <p class="section-lead">先看总检测帧和输入帧之间的差，再看每分钟的 P99。工作台里的帧率、排队数和温度可以帮助区分供帧不足、等待检测和特征过期。</p>
+      <% Object.entries(rk.soak).forEach(([key, r]) => { const protocol = rk.soakProtocol[key]; %>
+      <div class="soak-summary">
+        <h3<% if (key === 'single') { %> id="rk-camera-title"<% } %>><%= protocol.label %> <span><%= fixed(sum(r.frames) / 600, key === 'dual' ? 2 : 3) %> FPS</span></h3>
+        <p><%= number(sum(r.frames)) %> / <%= number(r.total) %> 帧完成检测，全程 P99 <%= fixed(r.overallP99) %> ms。RSS 峰值 <%= fixed(r.rss) %> MiB，最高温度 <%= fixed(r.temp, 1) %> °C。</p>
+        <p class="experiment-note"><%= protocol.condition %> <a href="<%= rk.sources[key] %>">分钟记录</a></p>
+      </div>
+      <% }); %>
+    </div>
+    <%- include('figure', { kind: rk.id, item: rk.figures.monitor }) %>
+  </div>
+  <div class="plot-grid">
+    <% Object.entries(rk.soak).forEach(([key, r]) => { %>
+    <%- include('plot', {
+      title: rk.soakProtocol[key].label, metric: '检测 P99 / ms', axis: '分钟', points: r.p99,
+      domain: [60, 80], xTicks: [0, 2, 4, 6, 8, 10], stride: 1, end: 10, initial: 10, unit: ' ms', precision: 2, decimals: 0
+    }) %>
+    <% }); %>
+  </div>
+  <p class="experiment-note">RK3588A，800×600 MJPEG，COCO 640×640 INT8，关闭预览与 Web，预热 10 秒后测量 600 秒。每点为独立 60 秒窗口的 P99，全程值由全部检测样本统计。两张图起算时钟不同。<a href="<%= rk.sources.validation %>">长测条件与全程统计</a></p>
+</section>

@@ -1,0 +1,5 @@
+<nav class="case-nav" aria-label="<%= project.name %> 专题章节">
+  <% project.sections.forEach(([id, label], index) => { %>
+  <a href="#<%= id %>"<% if (!index) { %> aria-current="location"<% } %>><%= label %></a>
+  <% }); %>
+</nav>

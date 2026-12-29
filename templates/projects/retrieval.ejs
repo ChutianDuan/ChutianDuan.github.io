@@ -1,0 +1,46 @@
+<%
+const operations = [
+  ['文档入库', '解析后才知道文本有多少段，向量任务成功后才能检索。', [
+    ['上传文件', '文档库', 'C++ 网关接收文件，FastAPI 记录文档并投递解析任务。可按格式解析 Markdown、PDF、Word 和网页内容。'],
+    ['解析与切片', 'Celery', '父任务提取正文，默认窗口 800 字符、重叠 100 字符。切片写入 MySQL，分配可回查的 chunk_id。'],
+    ['批量编码', 'Embedding', '向量化子任务读取切片，默认每批编码 32 条。模型的 token 上限和切片的字符上限要分别检查。'],
+    ['写入索引', 'LanceDB', '按文档替换向量，核对模型标识和维度。向量化完成后，MySQL 的索引状态才改成 indexed。']
+  ]],
+  ['检索问答', '从问题找到候选，再把可引用的片段送给生成模型。', [
+    ['限定范围', 'FastAPI', '解析问题和文档范围，筛选当前用户可访问、已完成索引且模型与维度匹配的文档。'],
+    ['向量召回', 'LanceDB', '用与索引相同的模型编码查询。开启重排时默认召回 50 条，按 chunk_id 回 MySQL 补齐正文。'],
+    ['逐对重排', 'CrossEncoder', '用 Qwen3-Reranker-0.6B 为问题和片段逐对打分，默认取前 5 条。允许回退时，重排失败保留召回顺序。'],
+    ['组织答案', 'LLM / SSE', '按可见文本去重、编号，连同历史和问题发给生成服务。保留消息、命中的来源与片段，供下一轮查证。']
+  ]]
+];
+%>
+<section class="case-section" id="rag-retrieval">
+  <%- include('heading', { section: 'rag-retrieval', title: '文档怎样变成回答里的依据？' }) %>
+  <p class="section-lead">工作台同时管理文档、向量和消息。顺着一次入库和一次提问，可以看出为什么上传成功后还得等待索引，以及为什么命中文档后还要再排序。</p>
+  <div class="knowledge-flow" data-steps>
+    <div class="section-toolbar">
+      <h3>文档与查询的两条路径</h3>
+      <%- include('controls', { label: '演示文档入库和检索路径' }) %>
+    </div>
+    <% operations.forEach(([name, caption, steps], group) => { %>
+    <section>
+      <header><h4><%= name %></h4><p><%= caption %></p></header>
+      <ol>
+        <% steps.forEach(([action, tool, detail], index) => { const seq = group * 4 + index; %>
+        <li data-step="<%= seq %>"><strong><span>0<%= seq + 1 %></span><%= action %></strong><code><%= tool %></code><p><%= detail %></p></li>
+        <% }); %>
+      </ol>
+    </section>
+    <% }); %>
+  </div>
+  <div class="method-notes method-detail">
+    <div>
+      <h3>换用微调模型需要重建索引</h3>
+      <p>应用模板默认使用 Qwen3-Embedding-0.6B。接入上面的 KaLM 检查点时，API 和 Worker 一起改为 <code>kalm_local</code>，对齐前缀、归一化与维度，分表重建。即使向量一样长，也可能来自不同空间。<a href="<%= rag.sources.training %>">模型接入</a></p>
+    </div>
+    <div>
+      <h3>800 字符能装进 256 token 吗？</h3>
+      <p>一百万字符按默认窗口约切出 1,429 段。KaLM 最多处理 256 token，靠后的内容可能在编码前已被截断。先用对应分词器核对长度，再看召回数、回表数和重排前后的名次。<a href="<%= rag.sources.capacity %>">切片与容量估算</a></p>
+    </div>
+  </div>
+</section>

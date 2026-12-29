@@ -1,0 +1,91 @@
+subtitle: 两阶段 LoRA 与可追溯问答
+summary: 我用 KaLM-Embedding-0.5B 做了两轮检索微调，观察哪些文档被排到前面。再沿着 Agent 的工具调用，核对回答里的每条依据。
+date: '2026-12-11'
+sections:
+  - [rag-data, 数据构建]
+  - [rag-training, 训练曲线]
+  - [rag-evaluation, 检索评测]
+  - [rag-retrieval, 知识问答]
+  - [rag-agent, Agent 回放]
+  - [rag-deployment, 服务部署]
+  - [rag-sources, 资料]
+sources:
+  diagram: model_lab/docs/images/model-lab-agentic-rag.png
+  guide: model_lab/README.md
+  history: model_lab/application/frontend/src/experiments/history.json
+  training: model_lab/docs/retrieval_training.md
+  router: model_lab/docs/intent_training.md
+  architecture: model_lab/docs/architecture.md
+  capacity: model_lab/docs/rag_ingest_retrieval_capacity.md
+  agent: model_lab/docs/agent.md
+  api: model_lab/docs/api.md
+  workbench: model_lab/docs/workbench.md
+  gateway: model_lab/docs/gateway_auth_rate_limit.md
+  deployment: model_lab/docs/model_deployment.md
+  evaluation: model_lab/docs/model_evaluation.md
+  validation: model_lab/docs/validation.md
+  notes: /articles/#ai-model
+  lora: /notes/ai模型开发/知识点学习/句子嵌入模型/lora微调训练/
+  chunks: /notes/ai模型开发/知识点学习/句子嵌入模型/chunk学习笔记/
+  drogon: /notes/ai模型开发/知识点学习/框架/drogon/
+  review: /notes/ai模型开发/开发进度记录/
+  acceptance: /notes/ai模型开发/deep-research-report/
+references:
+  - [history, 工作台数据, 训练日志、检索复评与推理并发记录]
+  - [training, 训练与复盘, 从弱监督三元组到逐条查询的排名变化]
+  - [workbench, 知识问答工作台, 交付手册示例、执行记录和引用]
+  - [validation, 联调与验收, 分层测试、环境要求与复现入口]
+  - [lora, LoRA 微调笔记, 秩、缩放和训练参数]
+  - [chunks, 文档切片笔记, 比较切片边界与上下文]
+  - [drogon, Drogon 笔记, C++ 网关的请求与回调]
+  - [review, 早期工程记录, 旧版应用结构和开发过程]
+  - [acceptance, 早期运行与验收, 旧版环境和接口核对]
+  - [notes, AI 模型开发, 按专题查找其余笔记]
+diagram:
+  path: /assets/rag/model-lab-agentic-rag
+  preview: 1672
+  width: 3840
+  height: 2160
+  alt: KaLM 两阶段 LoRA 微调与评估、离线入库和在线问答架构。文档与查询共用同一编码器，Agent 从 LanceDB 检索段落，生成带引用的回答。
+  caption: Model Lab 系统架构示意 · 图中选用第二阶段 KaLM 编码器，文档与查询须使用同一套权重和前缀配置。
+  links:
+    - [rag-training, 两阶段微调]
+    - [rag-evaluation, 检索评测]
+    - [rag-retrieval, 知识问答]
+figures:
+  overview: [training, Model Lab 训练工作台 · 两次独立计步的 LoRA 微调。, 972, training-mobile]
+  evaluation: [evaluation, 工作台检索复评 · 同一批查询与候选，比较基座和两个微调阶段。, 940, evaluation-mobile]
+  agent: [agent, 知识问答实录 · 问题、四条引用与六个界面节点来自同一次请求。, 940, agent-mobile]
+  inference: [inference, 单卡 7B 短测导入工作台，四组请求分别统计吞吐和延迟。, 1069]
+stages:
+  - { name: 基础微调, memory: 6.08, time: "3:31:54" }
+  - { name: 难负例微调, memory: 9.97, time: "3:38:14" }
+examples:
+  - text: 电脑重装系统怎么弄
+    ranks: [1, 4, 1]
+    explanation: 基础微调把安装硬盘的说明排到了首位。第二轮又把用 U 盘重装系统的正例提回第一。
+  - text: iphone如何关闭自动旋转
+    ranks: [3, 1, 2]
+    explanation: 第二轮把 iPhone 7 的教程排在 XS 前面。两篇都讲关闭旋转，但弱监督标签只认 XS 这一篇。
+agent:
+  question: 请检索《交付手册》，织云项目的验收时间、负责小组和数据备份策略分别是什么？
+  trace:
+    - [检索路由, 根据问题检索知识库]
+    - [knowledge_search, LanceDB 返回 4 条结果, 546 ms]
+    - [生成答案, 结合检索结果组织回答, '2,032 ms']
+    - [接收正文, 工作台收到回答内容]
+    - [保存答案与引用, 保留消息与来源之间的关联]
+    - [传输完成, 本次请求端到端耗时, '2,765 ms']
+  citations:
+    - title: 验收安排
+      answer: 2026 年 12 月 18 日，由青山组负责。
+      excerpt: 首期验收日期为 2026 年 12 月 18 日，验收负责小组是青山组。
+    - title: 备份策略
+      answer: 云舟七号每周三 19 时增量备份，每月首个周日 8 时全量备份。
+      excerpt: 联调环境的服务代号为云舟七号。每周三 19 点执行增量备份，每月首个周日 8 点执行全量备份。
+# 单卡短测来自 model_lab/README.md，不能和双卡并发扫描共用一条曲线。
+shortRuns:
+  - [127, 1, 44.86, 59]
+  - [127, 2, 83.86, 65]
+  - [507, 1, 37.25, 132]
+  - [507, 2, 57.93, 190]

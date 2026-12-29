@@ -1,0 +1,5 @@
+<div class="choices" role="group" aria-label="<%= label %>" hidden>
+  <% options.forEach(([key, name], index) => { %>
+  <button type="button" data-choice="<%= key %>" aria-pressed="<%= index === 0 %>"><%= name %></button>
+  <% }); %>
+</div>

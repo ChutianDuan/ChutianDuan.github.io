@@ -1,51 +1,92 @@
 title: 视觉部署与 C++ 系统实践
-description: 无名的工程笔记，记录 RK3588 双摄跟踪、OSNet 行人重识别、C++ 网络服务和 AI 应用的实现与验证。
+description: 无名的工程笔记，记录 RK3588 双摄跟踪、检索模型微调、Agent 问答与 C++ 网络服务的实现和验证。
 projects:
   - id: rk3588
+    anchor: yolo-tracking-service
     cover: rk3588-dual
     coverAlt: RK3588 开发板与两个摄像头视角下的同一位行人
     name: RK3588 VisionTrack
     slogan:
       - 双摄像头，
       - 跨镜跟踪同一目标。
-    intro: YOLO 检测两路画面中的行人。系统用 OSNet 提取外观特征，为匹配的轨迹分配同一个全局 ID。
-    tags: [RK3588, YOLO, OSNet, RKNN]
-    href: /projects/#yolo-tracking-service
-    source: https://github.com/ChutianDuan/Yolo
+    intro: YOLO26 检测行人，ByteTrack 分别记录两路轨迹。OSNet 提取外观特征，让匹配的轨迹共用一个全局 ID。
+    href: /projects/rk3588/
+    source: https://github.com/ChutianDuan/YOLO26-RK3588
   - id: rag
+    anchor: rag-agent-platform
     cover: rag-v2
-    name: RAG Gateway Stack
+    coverAlt: 文档中的两个段落经过检索，连接到回答里的两处引用
+    name: Model Lab
+    direction: RAG
     slogan:
-      - 让每一次回答，
-      - 都有据可循。
-    intro: 汇聚文件与网页，结合检索重排、流式问答和引用记录，让回答可以回查。
-    tags: [Drogon, FastAPI, LanceDB]
-    href: /projects/#rag-agent-platform
-    source: https://github.com/ChutianDuan/Repo
+      - 从检索微调，
+      - 到有出处的回答。
+    intro: 用两阶段 LoRA 改善文档排序，再回到问答工作台，沿着 Agent 的检索记录核对答案和原文。
+    href: /projects/rag/
+    source: https://github.com/ChutianDuan/agentic-rag-workbench
   - id: chat
+    anchor: libevent-chat-server
     name: Libevent Chat Server
     slogan:
       - 从一个连接，
       - 到并发通信。
-    intro: 用多线程 Reactor 处理连接、房间消息与私信，通过背压控制发送积压。
+    intro: 一个接入线程把 TCP 连接分给多个 Worker。遇到慢客户端，按发送缓冲的水位决定排队、丢弃或断开。
     tags: [C++, libevent, Reactor]
-    href: /projects/#libevent-chat-server
     source: https://github.com/ChutianDuan/chat_server
+    revision: b9dc42c12240261bce5b723cc0b715eb862a1d8d
+    reference: src/chat_server.cpp
+    referenceLabel: 发送与背压
+    article: /notes/linux高性能服务器编程/1-libevent/
+    articleLabel: libevent 笔记
+    notes:
+      - Acceptor 通过 UNIX socketpair 分发连接。每个 Worker 独立运行 event_base，按换行符切分 JSON，处理昵称、房间消息与私信。
+      - 房间广播先在锁内取得接收者列表，再释放锁逐个发送。慢连接各自排队，队列满时丢弃新消息。
   - id: fighting
+    anchor: fighting-authoritative-server
     name: Fighting Netcode
     slogan:
-      - 即刻响应，
-      - 让状态重新对齐。
-    intro: 先响应本地输入，再用服务器状态回滚重放，观察网络延迟下的同步过程。
+      - 本地先响应，
+      - 再按快照校正。
+    intro: 两人的对战由服务器按 60 Hz 推进。客户端先预测，收到权威快照后恢复状态，重放尚未确认的输入。
     tags: [C++20, UDP, Rollback]
-    href: /projects/#fighting-authoritative-server
     source: https://github.com/ChutianDuan/Fighting
+    revision: de293fd0c5e9e1b510d157157a401102fb72dade
+    reference: docs/UPGRADE_REPORT.md
+    referenceLabel: v6 升级验证
+    article: /notes/实时竞技游戏开发/fighting-netcode-项目知识笔记/
+    articleLabel: 同步机制笔记
+    notes:
+      - v6 协议按房间隔离对局。缺失输入最多沿用六帧，重连时服务端保留席位十秒，用连接代次排除旧报文。
+      - 服务端逐帧记录实际采用的输入，重连后分段保存。先在可复现的虚拟网络里检查丢包、乱序和回滚，再用真实 UDP 回环测调度开销。
+    figure: /assets/fighting/netcode-flow.svg
+    width: 480
+    height: 600
+    caption: 客户端预测、服务器确认与回滚重放。60 Hz 为逻辑时钟。
   - id: screw
+    anchor: screw-metrology
     name: ScrewMetrology
     slogan:
       - 从图像边缘，
       - 到尺寸结果。
-    intro: 从离线图像定位螺钉轮廓，通过亚像素边缘测量输出尺寸与公差结果。
+    intro: 在离线图像中分割螺钉、估计主轴，沿亚像素边缘测量长度、头宽和杆宽，按尺度与公差配方输出结果。
     tags: [C++17, OpenCV, Subpixel]
-    href: /projects/#screw-metrology
     source: https://github.com/ChutianDuan/ScrewMetrology
+    revision: b5709026448d6f84d0e9e811bd3f6e204298d66a
+    reference: docs/axis_comparison.md
+    referenceLabel: 主轴对照
+    article: /notes/liunx-c-工程化/12-opencv实战导读/
+    articleLabel: OpenCV 实战
+    notes:
+      - 固定分割掩膜与候选，在 16 张代表图的 87 个匹配非近圆目标上，PCA、fitLine、旋转框的平均方向误差依次为 0.7926°、1.0033°、5.6209°。
+      - 另用 39 张合成真值图验证尺寸链路。采用 PCA 主轴时，杆宽平均绝对误差从像素测量的 0.9359 px 降至优选结果的 0.1030 px。实物误差还取决于标定。
+    figure: /assets/screw-metrology/measurement-flow.svg
+    width: 520
+    height: 660
+    caption: 从分割、主轴定位到亚像素测量与公差判定。
+more:
+  - name: Chronos Workspace
+    source: https://github.com/ChutianDuan/Agent_LLM
+    description: 松果 CAM 比对设备外观，工作台按设备找回任务。Agent 把人工复核过的画面和项目文档作为引用，能回到对应录像时刻。
+  - name: Raman Spectrum Analyzer
+    source: https://github.com/ChutianDuan/raman-spectrum-analyzer
+    description: 在浏览器内处理 CSV 或 TXT 光谱。用 airPLS 去基线、Savitzky–Golay 平滑，选峰后按参考谱带校正波数并导出曲线。

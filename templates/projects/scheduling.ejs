@@ -1,39 +1,62 @@
-<% const heading = pageKind === 'detail' ? 'h2' : 'h3'; const prefix = `rk-schedule-${pageKind}`; %>
-<section class="rk-section rk-scheduling" id="rk-scheduling" aria-labelledby="rk-scheduling-title">
-  <header class="rk-section-heading">
-    <<%= heading %> class="rk-section-title" id="rk-scheduling-title">单路视频的三核并发调度</<%= heading %>>
-    <p class="rk-prose">这张原理示意图展示三个独立 Context 如何处理同一路视频的不同帧。轨道表示 Worker 的生命周期，只有 RKNN 推理阶段占用对应 NPU 核。</p>
-  </header>
-  <div class="rk-schedule-legend"><span>□ RGA：预处理</span><span>■ RKNN：推理</span><span>▧ 回收：完成与资源归还</span></div>
-  <div class="rk-schedule-scroll" tabindex="0" role="region" aria-label="三个 Worker 的调度原理图，可横向滚动">
-    <svg class="rk-schedule-svg" viewBox="0 0 1200 342" role="img" aria-labelledby="<%= prefix %>-title <%= prefix %>-desc">
-      <title id="<%= prefix %>-title">F001 至 F009 在三个 Worker 上交错处理的原理示意</title>
-      <desc id="<%= prefix %>-desc">Worker0 对应 Core0，依次处理 F001、F004、F007；Worker1 对应 Core1，处理 F002、F005、F008；Worker2 对应 Core2，处理 F003、F006、F009。每帧经历 RGA 预处理、RKNN 推理、完成与回收。三个 Worker 交错推进，横轴仅为逻辑步骤，不表示真实毫秒。</desc>
-      <g font-size="17" fill="#0b0e14">
-        <% [0, 1, 2].forEach(worker => { const y = 24 + worker * 92; %>
-        <rect x="0" y="<%= y %>" width="163" height="72" fill="#f4f7fb"/>
-        <text x="16" y="<%= y + 28 %>" font-weight="650">NPU Core<%= worker %></text><text x="16" y="<%= y + 53 %>">Worker<%= worker %></text>
-        <path d="M174 <%= y + 78 %>H1190" stroke="#dfe4ec"/>
-        <% [0, 1, 2].forEach(batch => { const index = worker + batch * 3; const label = `F${String(index + 1).padStart(3, '0')}`; const x = 184 + batch * 318 + worker * 28; %>
-        <g data-schedule-frame="<%= index %>" aria-label="<%= label %>：Worker<%= worker %>，RGA 预处理、Core<%= worker %> RKNN 推理、完成与回收">
-          <rect x="<%= x %>" y="<%= y + 6 %>" width="74" height="58" fill="#ffffff" stroke="#075cff"/>
-          <rect x="<%= x + 74 %>" y="<%= y + 6 %>" width="100" height="58" fill="#075cff" stroke="#075cff"/>
-          <rect x="<%= x + 174 %>" y="<%= y + 6 %>" width="65" height="58" fill="#edf1f7" stroke="#dfe4ec"/>
-          <text x="<%= x + 37 %>" y="<%= y + 29 %>" text-anchor="middle" font-size="15"><%= label %></text><text x="<%= x + 37 %>" y="<%= y + 51 %>" text-anchor="middle" font-size="15">RGA</text>
-          <text x="<%= x + 124 %>" y="<%= y + 29 %>" text-anchor="middle" fill="#ffffff" font-size="15"><%= label %></text><text x="<%= x + 124 %>" y="<%= y + 51 %>" text-anchor="middle" fill="#ffffff" font-size="15">RKNN</text>
-          <text x="<%= x + 206 %>" y="<%= y + 29 %>" text-anchor="middle" font-size="15"><%= label %></text><text x="<%= x + 206 %>" y="<%= y + 51 %>" text-anchor="middle" font-size="15">回收</text>
-        </g>
-        <% }); }); %>
-        <text x="0" y="325" fill="#667085">逻辑步骤 →</text><path d="M174 314H1190" stroke="#dfe4ec"/><% [0,1,2,3,4,5,6,7,8,9].forEach(step => { %><path d="M<%= 184 + step * 110 %> 308V320" stroke="#dfe4ec"/><% }); %>
-      </g>
-    </svg>
+<%
+const modes = Object.entries(rk.schedules);
+const rows = Object.entries(rk.schedule);
+%>
+<section class="case-section" id="rk-scheduling" data-switch>
+  <%- include('heading', { section: 'rk-scheduling', title: '三个核，如何安排检测与特征提取？' }) %>
+  <p class="section-lead">共享模式创建三个 YOLO Context 和一个 OSNet Context。Worker 2 在两个 Context 之间串行切换，能接手检测，也能利用间隙提取行人特征。</p>
+  <div class="section-toolbar">
+    <h3 id="rk-journal-entry-1">Worker 派发时序</h3>
+    <%- include('switcher', { label: '调度模式', options: modes.map(([key, mode]) => [key, mode.label]) }) %>
   </div>
-  <p class="rk-scroll-hint">窄屏可横向滚动查看后续帧；单步会定位到当前帧。</p>
-  <div class="rk-schedule-controls" hidden role="group" aria-label="调度原理演示控制">
-    <button type="button" data-schedule-action="play">播放</button>
-    <button type="button" data-schedule-action="pause" disabled>暂停</button>
-    <button type="button" data-schedule-action="step">单步</button>
-    <button type="button" data-schedule-action="reset">重置</button>
+  <% modes.forEach(([key, mode]) => { %>
+  <div class="schedule" data-view="<%= key %>" data-steps>
+    <div class="section-toolbar">
+      <p><strong><%= mode.label %></strong> · 原理示意</p>
+      <%- include('controls', { label: mode.label + '时序控制' }) %>
+    </div>
+    <div class="timeline" role="group" aria-label="<%= mode.label %>的三个 Worker">
+      <div class="timeline-label">派发轮次</div>
+      <% mode.steps.forEach((step, index) => { %>
+      <span data-step="<%= index %>" class="timeline-head">0<%= index + 1 %></span>
+      <% }); %>
+      <% mode.lanes.forEach((tasks, lane) => { %>
+        <span class="timeline-label">Worker <%= lane %><small>Core <%= lane %></small></span>
+        <% tasks.forEach((task, index) => { %>
+        <span class="timeline-slot" data-step="<%= index %>"><b class="<%= task.startsWith('A') ? 'task-a' : task.startsWith('B') ? 'task-b' : task.startsWith('特征') ? 'task-feature' : 'task-idle' %>"><%= task %></b></span>
+        <% }); %>
+      <% }); %>
+    </div>
+    <div class="timeline-key"><span>A / B 为两路 YOLO 检测</span><span>特征为 OSNet 调用</span><span>数字为示例帧序</span></div>
+    <ol class="step-details">
+      <% mode.steps.forEach((step, i) => { %><li data-step="<%= i %>"><strong>0<%= i + 1 %></strong><%= step %></li><% }); %>
+    </ol>
   </div>
-  <p class="rk-schedule-status" role="status" aria-live="polite">静态原理图：所有帧与阶段均已展开，横轴不表示实测耗时。</p>
+  <% }); %>
+  <p class="experiment-note">每列归纳一次派发决策，列宽不表示毫秒数。轨道覆盖 Worker 的取任务、RGA、RKNN 和后处理，只有其中的神经网络计算在 NPU 执行。<a href="<%= rk.sources.schedule %>">调度算法</a></p>
+  <div class="case-split case-subsection">
+    <%- include('figure', { kind: rk.id, item: rk.figures.dispatch }) %>
+    <div>
+      <h3>一次调度，要看三个时钟</h3>
+      <dl class="rule-list">
+        <div><dt>33 ms</dt><dd>可派发的检测帧等到这个门槛，Worker 2 下次取任务先做检测。每路只留一个最新待检帧，最多两帧在途。</dd></div>
+        <div><dt>100 ms</dt><dd>共享模式下两路合计的默认特征派发间隔。同一条轨迹的源帧还需至少相隔 1 秒，重复裁剪直接跳过。</dd></div>
+        <div><dt>500 ms</dt><dd>每路默认最多排 8 份裁剪。距源帧采集超过这个时限，即使排到队首也要舍弃。</dd></div>
+      </dl>
+      <p class="experiment-note">图中 A 路第 101 帧的第 2 个框等待 28.799 ms，特征任务执行 7.382 ms。这个区间按线程记录，还包括调用前后处理。</p>
+    </div>
+  </div>
+  <div class="case-subsection">
+    <h3>让 Core 2 参与检测，换来了什么？</h3>
+    <% if ([shared, dedicated].every(row => [row.detection_fps, row.cpu_percent, row.rss].every(Number.isFinite)) && dedicated.detection_fps > 0) { %>
+    <p class="case-prose">开启 OSNet 后，共享模式把两路总检测从 <strong><%= fixed(dedicated.detection_fps) %> 提至 <%= fixed(shared.detection_fps) %> FPS</strong>，提高 <%= fixed((shared.detection_fps / dedicated.detection_fps - 1) * 100, 1) %>%。代价是进程 CPU 增加 <%= fixed(shared.cpu_percent - dedicated.cpu_percent) %> 个百分点，RSS 峰值中位数多了 <%= fixed(shared.rss - dedicated.rss) %> MiB。</p>
+    <% } %>
+    <%- include('table', {
+      caption: '双路同源回放 · 工作模式与资源开销',
+      columns: ['调度与特征', '合计 FPS', '检测 P99 / ms', '检测帧 / 有效帧', '进程 CPU', 'NPU 0 / 1 / 2 负载（%）', 'RSS / MiB'],
+      rows: rows.map(([name, r]) => [name, fixed(r.detection_fps), fixed(r.detection_p99_ms), number(r.detected_frames) + ' / ' + number(r.valid_frames), Number.isFinite(r.cpu_percent) ? fixed(r.cpu_percent) + '%' : '未测试', [0, 1, 2].map(i => fixed(r['npu' + i + '_percent'])).join(' / '), fixed(r.rss)]),
+      marks: rows.map(([name]) => name.startsWith('共享') ? 'shared' : 'dedicated')
+    }) %>
+    <p class="experiment-note"><%= rk.condition %><%= rk.protocol %>关组停用 OSNet。帧数为 4 轮合计，CPU 以一个逻辑核为 100%，各核负载取每轮均值，RSS 取每轮峰值。<a href="<%= rk.sources.pipeline %>">四组对照</a></p>
+  </div>
 </section>

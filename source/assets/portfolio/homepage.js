@@ -32,8 +32,7 @@
 
     const announce = () => {
       if (!status) return;
-      const title = tabs[selectedIndex].querySelector('.showcase-tab-title')?.textContent.trim();
-      status.textContent = `${String(selectedIndex + 1).padStart(2, '0')} / ${String(tabs.length).padStart(2, '0')}${title ? ` · ${title}` : ''}`;
+      status.textContent = `${String(selectedIndex + 1).padStart(2, '0')} / ${String(tabs.length).padStart(2, '0')}`;
     };
 
     const synchronize = index => {
@@ -232,11 +231,6 @@
 
   const initialize = () => {
     if (!document.querySelector('.home-showcase')) return;
-    const search = document.querySelector('.menu-item-search .popup-trigger');
-    if (search) {
-      search.setAttribute('aria-label', '搜索文章（⌘K / Ctrl+K）');
-      search.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>';
-    }
     document.querySelectorAll('.home-showcase').forEach(initializeShowcase);
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initialize, { once: true });

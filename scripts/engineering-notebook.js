@@ -1,5 +1,8 @@
 'use strict';
 
+const { text } = require('node:stream/consumers');
+const { projectList } = require('../lib/portfolio');
+
 const SERIES = [
   {
     key: '现代C++实践',
@@ -111,14 +114,20 @@ const LEARNING_PATHS = {
 };
 
 const SERIES_PROJECTS = {
-  'modern-cpp': ['Libevent Chat Server', 'libevent-chat-server'],
-  'parallel-cpp': ['RK3588 Edge Vision', 'yolo-tracking-service'],
-  'linux-server': ['Libevent Chat Server', 'libevent-chat-server'],
-  'cpp-engineering': ['RK3588 Edge Vision', 'yolo-tracking-service'],
-  'ai-model': ['RAG Gateway Stack', 'rag-agent-platform'],
-  'network-services': ['RAG Gateway Stack', 'rag-agent-platform'],
-  'fighting-netcode': ['Fighting Netcode', 'fighting-authoritative-server']
+  'modern-cpp': 'chat',
+  'parallel-cpp': 'rk3588',
+  'linux-server': 'chat',
+  'cpp-engineering': 'rk3588',
+  'ai-model': 'rag',
+  'network-services': 'rag',
+  'fighting-netcode': 'fighting',
+  'rk3588': 'rk3588'
 };
+
+function practiceLink(series, catalog) {
+  const project = catalog.projects.get(SERIES_PROJECTS[series.anchor]);
+  return project ? `<a class="practice-link" href="${project.href}">项目实践 · ${escapeHtml(project.name)} ${arrowIcon()}</a>` : '';
+}
 
 const CURATED_RELATED = {
   ctest: ['sanitizer', 'cmake', 'logging', 'testing'],
@@ -160,8 +169,49 @@ const KNOWLEDGE_KEYWORDS = [
 let cachedCatalog;
 hexo.extend.filter.register('before_generate', () => { cachedCatalog = null; });
 
+// Explicit /notes/ permalinks already include a slash. searchdb prepends the site root again.
+hexo.extend.filter.register('after_generate', async function() {
+  const file = this.config.search?.path;
+  if (!file?.endsWith('.xml')) return;
+  const stream = this.route.get(file);
+  if (!stream) return;
+  const original = await text(stream);
+  // Keep path separators intact when the search client truncates excerpts mid-entity.
+  const normalized = original.replaceAll('<url>//notes/', '<url>/notes/').replaceAll('&#x2F;', '/');
+  if (original !== normalized) this.route.set(file, normalized);
+});
+
+// Links in older notes refer to a particular historical tree. Change only the renamed repository.
+hexo.extend.filter.register('after_post_render', function(post) {
+  const prefix = 'href="https://github.com/ChutianDuan/Repo/blob/';
+  if (post.content?.includes(prefix)) {
+    const rag = this.locals.get('data').homepage.projects.find(project => project.id === 'rag');
+    post.content = post.content.replaceAll(prefix, `href="${rag.source}/blob/`);
+  }
+});
+
+// Marked otherwise consumes TeX delimiters, line breaks and primes before MathJax sees them.
+// Match code first so shell variables, examples and diagrams stay byte-for-byte intact.
+function protectMath(post) {
+  if (!post.content || post.mathjax === false || !/^\s*(?:\\\[|\$\$)/m.test(post.content)) return;
+  const tokens = /^(?:~~~|```)[^\n]*\n[\s\S]*?^(?:~~~|```)[ \t]*$|`[^`\n]*`|\\\[[\s\S]+?\\\]|\\\([^\n]+?\\\)|\$\$[\s\S]+?\$\$|\$[^\s$][^$\n]*?\$/gm;
+  post.content = post.content.replace(tokens, token => {
+    if (token.startsWith('`') || token.startsWith('~~~')) return token;
+    post.mathjax = true;
+    const block = token.startsWith('\\[') || token.startsWith('$$');
+    const tag = block ? 'div' : 'span';
+    const html = '<' + tag + ' class="note-math">' + escapeHtml(token.trim()) + '</' + tag + '>';
+    return '<hexoPostRenderCodeBlock>' + html + '</hexoPostRenderCodeBlock>';
+  });
+}
+
 // Let NexT render diagrams before Hexo's highlighter turns them into plain code.
 hexo.extend.filter.register('before_post_render', post => {
+  // NexT renders front-matter titles as text, while the index already strips code delimiters.
+  if (post.title && post.source?.startsWith('_posts/')) {
+    post.title = post.title.replace(/`([^`]+)`/g, '$1');
+  }
+  if (post.source?.startsWith('_posts/')) protectMath(post);
   if (post.mermaid && post.content) {
     post.content = post.content.replace(/^```mermaid[ \t]*\n([\s\S]*?)^```[ \t]*$/gm,
       '{% mermaid %}\n$1{% endmermaid %}');
@@ -266,7 +316,7 @@ function guidePost(posts, series, catalog) {
   return posts.find(post => explicitOrder(post) === 0) || posts[0];
 }
 
-function buildCatalog(posts) {
+function buildCatalog(posts, projects = []) {
   const groups = groupedPosts(posts);
   const bySource = new Map(posts.map(post => [sourceName(post), post]));
   const references = new Map(Object.entries(NOTES).map(([key, source]) => {
@@ -280,11 +330,11 @@ function buildCatalog(posts) {
     const text = `${post.title || ''} ${sourceName(post)} ${headings.join(' ').replace(/<[^>]+>/g, ' ')}`;
     return [post.path, KNOWLEDGE_KEYWORDS.map((pattern, index) => pattern.test(text) ? index : -1).filter(index => index >= 0)];
   }));
-  return { groups, references, ordered, concepts, total: posts.length };
+  return { groups, references, ordered, concepts, total: posts.length, projects: new Map(projects.map(item => [item.id, item])) };
 }
 
-function getCatalog(posts) {
-  return cachedCatalog ||= buildCatalog(posts);
+function getCatalog(site) {
+  return cachedCatalog ||= buildCatalog(site.posts.toArray(), projectList(site.data.homepage));
 }
 
 function seriesNeighbors(post, catalog) {
@@ -344,7 +394,7 @@ function knowledgeMap(catalog) {
     const posts = groups.get(series.key);
     const guide = guidePost(posts, series, catalog);
     const featured = posts.filter(post => post !== guide).slice(0, 3);
-    const [projectName, projectAnchor] = SERIES_PROJECTS[series.anchor];
+    const project = catalog.projects.get(SERIES_PROJECTS[series.anchor]);
     return `
       <section class="knowledge-row" id="${series.anchor}">
         <div class="knowledge-topic">
@@ -354,7 +404,7 @@ function knowledgeMap(catalog) {
         </div>
         <div class="knowledge-description"><p>${escapeHtml(series.description)}</p>
           <ol class="knowledge-learning-path" aria-label="${escapeHtml(series.label)}学习路线">${LEARNING_PATHS[series.anchor].map(([label, key]) => `<li><a href="${postHref(catalog.references.get(key))}">${escapeHtml(label)}</a></li>`).join('')}</ol>
-          <a class="knowledge-project" href="/projects/#${projectAnchor}">项目实践：${escapeHtml(projectName)} ${arrowIcon()}</a>
+          <a class="knowledge-project" href="/projects/#${project.anchor}">项目实践 · ${escapeHtml(project.name)} ${arrowIcon()}</a>
         </div>
         <a class="knowledge-guide" href="${postHref(guide)}">${escapeHtml(shortTitle(guide, series))} ${arrowIcon()}</a>
         <div class="knowledge-featured">${featured.map(post => `<a href="${postHref(post)}">${escapeHtml(shortTitle(post, series))}</a>`).join('')}</div>
@@ -375,6 +425,7 @@ function knowledgeMap(catalog) {
     </header>
     <nav class="knowledge-board" aria-label="RK3588 专项">
       <a href="${postHref(board[0])}">RK3588 学习导航 ${arrowIcon()}</a>
+      ${practiceLink(BOARD, catalog)}
       ${chapters.map(chapter => `<a href="/articles/#rk3588-${chapter.slice(0, 2)}">${escapeHtml(chapter.slice(3))}</a>`).join('')}
     </nav>
     <div class="knowledge-columns" aria-hidden="true"><span>专题</span><span>描述与学习路线</span><span>指南文章</span><span>精选文章</span></div>
@@ -402,7 +453,7 @@ function articleIndex(catalog) {
     </a>`;
     }).join('');
     return `<section class="article-index-series" id="${series.anchor}">
-      <header><h2>${escapeHtml(series.label)}</h2><span>${posts.length} 篇</span></header>
+      <header><h2>${escapeHtml(series.label)}</h2><span>${posts.length} 篇</span>${practiceLink(series, catalog)}</header>
       <div>${rows}</div>
     </section>`;
   }).join('');
@@ -426,7 +477,7 @@ function articleIndex(catalog) {
 }
 
 hexo.extend.generator.register('engineering-notebook', locals => {
-  const catalog = getCatalog(locals.posts.toArray());
+  const catalog = getCatalog(locals);
   return [
     {
       path: 'archives/index.html',
@@ -491,7 +542,7 @@ function seriesNavigation(post, catalog) {
   if (series && index >= 0) {
     navigation = `<nav class="engineering-series-nav" aria-label="系列文章导航">
       <div class="series-progress"><span>${escapeHtml(series.label)} · 第 ${index + 1} 篇，共 ${posts.length} 篇</span><a href="/articles/#${series.anchor}">返回系列目录</a></div>
-      <p class="series-current">你正在阅读：${escapeHtml(shortTitle(post))}</p>
+      <div class="series-context"><p class="series-current">${escapeHtml(shortTitle(post))}</p>${practiceLink(series, catalog)}</div>
       ${related}
       <div class="series-links">
         <div>${previous ? `<a href="${postHref(previous)}">${arrowIcon('left')}<span><small>上一篇</small>${escapeHtml(shortTitle(previous, series))}</span></a>` : ''}</div>
@@ -503,7 +554,7 @@ function seriesNavigation(post, catalog) {
 }
 
 hexo.extend.helper.register('engineering_series_nav', function(post) {
-  return seriesNavigation(post, getCatalog(this.site.posts.toArray()));
+  return seriesNavigation(post, getCatalog(this.site));
 });
 
 module.exports = { explicitOrder, comparePosts, groupedPosts, buildCatalog, recommendedPosts, seriesNeighbors, seriesNavigation, displayOrder, shortTitle, LEARNING_PATHS, CURATED_RELATED, NOTES };

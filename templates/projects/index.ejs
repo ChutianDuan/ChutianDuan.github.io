@@ -1,10 +1,35 @@
-<link rel="stylesheet" href="/assets/portfolio/portfolio.css?v=3">
-<section class="portfolio-page projects-page">
+<section class="portfolio-page projects-page project-directory">
   <header class="portfolio-section-heading projects-page-heading">
-    <h1>项目</h1>
-    <p>从视觉模型部署到 C++ 网络服务，查看项目做了什么、怎样验证，以及对应的代码与笔记。</p>
+    <div>
+      <h1>项目</h1>
+      <p>从板端视觉到检索模型，记录系统怎么运行、性能怎么测，以及每次取舍的代价。</p>
+    </div>
+    <nav aria-label="跳转到项目">
+      <a href="#<%= rk.anchor %>">VisionTrack</a><a href="#<%= rag.anchor %>">Model Lab</a><a href="#other-projects">其他项目</a>
+    </nav>
   </header>
-  <%- include('detail', { rk, pageKind: 'index' }) %>
-  <%- include('other-projects', { rk, pageKind }) %>
+  <% [rk, rag].forEach((item, index) => { %>
+  <article class="project-feature" id="<%= item.anchor %>">
+    <div id="<%= item.id === rk.id ? 'rk-overview' : 'rag-overview' %>">
+      <span class="project-count">0<%= index + 1 %></span>
+      <h2 id="<%= item.id === rk.id ? 'rk' : 'rag' %>-project-title"><a href="<%= item.href %>"><%= item.name %></a></h2>
+      <p class="case-lead"><%= item.intro %></p>
+      <%- include('stats', { item }) %>
+      <%- include('actions', { item, destination: item.href, action: '进入专题' }) %>
+    </div>
+    <%- include('figure', { kind: item.id, item: item.figures.overview, eager: index === 0 }) %>
+    <nav class="chapter-links" aria-label="<%= item.name %> 章节入口">
+      <a href="<%= item.href %>#<%= item.id %>-diagram">架构图<%- include('icon', {icon: 'arrow'}) %></a>
+      <% item.sections.forEach(([id, label]) => { %>
+      <a id="<%= id %>" href="<%= item.href %>#<%= id %>">
+        <span id="<%= id %>-title"><% for (const alias of item.directoryAliases?.[id] || []) { %><span id="<%= alias %>"></span><% } %><%= label %></span>
+        <%- include('icon', { icon: 'arrow' }) %>
+      </a>
+      <% }); %>
+      <% if (item.id === rk.id) { %><a id="rk-tools" href="<%= item.href %>#rk-tools"><span id="rk-tools-title">标定工具</span><%- include('icon', {icon: 'arrow'}) %></a><% } %>
+    </nav>
+  </article>
+  <% }); %>
+  <%- include('other-projects') %>
 </section>
-<script src="/assets/portfolio/rk3588.js" defer></script>
+<%- include('tools') %>

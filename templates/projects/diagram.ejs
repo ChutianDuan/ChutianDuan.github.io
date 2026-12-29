@@ -1,0 +1,13 @@
+<% const diagram = project.diagram; %>
+<figure class="case-figure case-diagram" id="<%= project.id %>-diagram">
+  <a href="<%= diagram.path %>.png" data-zoom aria-label="放大查看 <%= project.name %> 系统架构图">
+    <img src="<%= diagram.path %>-<%= diagram.preview %>.webp" srcset="<%= diagram.path %>-960.webp 960w, <%= diagram.path %>-<%= diagram.preview %>.webp <%= diagram.preview %>w" sizes="(max-width: 1256px) calc(100vw - 40px), 1200px" width="<%= diagram.width %>" height="<%= diagram.height %>" loading="lazy" decoding="async" alt="<%= diagram.alt %>">
+    <span class="expand-image"><%- include('icon', {icon: 'expand'}) %></span>
+  </a>
+  <figcaption><%= diagram.caption %> <a href="<%= project.sources.diagram %>">仓库原图<%- include('icon', {icon: 'external'}) %></a></figcaption>
+  <nav aria-label="按架构图查阅">
+    <% diagram.links.forEach(([href, name], i) => { %>
+    <a href="#<%= href %>"><span>0<%= i + 1 %></span><%= name %><%- include('icon', { icon: 'down' }) %></a>
+    <% }); %>
+  </nav>
+</figure>

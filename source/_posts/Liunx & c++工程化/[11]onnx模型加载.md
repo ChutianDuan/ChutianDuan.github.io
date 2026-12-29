@@ -1115,7 +1115,7 @@ ONNX Runtime 更适合跨平台、需要 CUDA/TensorRT/DirectML 等多种硬件�
 - ONNX Runtime Graph Optimizations: https://onnxruntime.ai/docs/performance/model-optimizations/graph-optimizations.html
 - ONNX Runtime Execution Providers: https://onnxruntime.ai/docs/execution-providers/
 - OpenVINO 2026 Release Notes: https://docs.openvino.ai/2026/about-openvino/release-notes-openvino.html
-- OpenVINO C++ Runtime API: https://docs.openvino.ai/2026/api/c_cpp_api/group__ov__runtime__cpp__api.html
+- OpenVINO C++ Runtime API: https://docs.openvino.ai/2026/api/api_reference.html
 - OpenVINO Performance Hints: https://docs.openvino.ai/2026/openvino-workflow/running-inference/optimize-inference/high-level-performance-hints.html
 - OpenVINO Model Caching: https://docs.openvino.ai/2026/openvino-workflow/running-inference/optimize-inference/optimizing-latency/model-caching-overview.html
 - Convert to OpenVINO IR: https://docs.openvino.ai/2026/openvino-workflow/model-preparation/convert-model-to-ir.html

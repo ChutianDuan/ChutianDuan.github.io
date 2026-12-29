@@ -6,7 +6,7 @@ const path = require('node:path');
 const test = require('node:test');
 const yaml = require('js-yaml');
 const toc = require('hexo/dist/plugins/helper/toc');
-const ejsRenderer = require('hexo-renderer-ejs/lib/renderer');
+const { data, render: renderTemplate } = require('./portfolio-fixture');
 
 const generators = new Map();
 const helpers = new Map();
@@ -84,7 +84,7 @@ test('RK3588 chapters have stable links, a separate series and a working return 
   const board = catalog.groups.get('RK3588');
   assert.deepEqual(board.map(post => post.series_order), Array.from({ length: 27 }, (_, i) => i));
   assert.equal(board[0].path, 'notes/rk3588/');
-  const [map, index] = generators.get('engineering-notebook')({ posts: { toArray: () => posts } })
+  const [map, index] = generators.get('engineering-notebook')({ data, posts: { toArray: () => posts } })
     .map(page => page.data.content);
   assert.match(map, /7 个主专题 · 113 篇工程笔记/);
   assert.match(map, /全站 142 篇笔记/);
@@ -139,12 +139,9 @@ test('unrelated articles receive no filler recommendation', () => {
 });
 
 test('knowledge-map topics link to their existing project practices', () => {
-  const pages = generators.get('engineering-notebook')({ posts: { toArray: () => posts } });
+  const pages = generators.get('engineering-notebook')({ data, posts: { toArray: () => posts } });
   const map = pages.find(page => page.path === 'archives/index.html').data.content;
-  const rk = yaml.load(fs.readFileSync(path.join(__dirname, '../source/_data/rk3588.yml'), 'utf8'));
-  const projectSource = projectPages(rk, (template, data) => ejsRenderer({
-    ...template, text: fs.readFileSync(template.path, 'utf8')
-  }, data)).find(page => page.path === 'projects/index.html').data.content;
+  const projectSource = projectPages(data, renderTemplate).find(page => page.path === 'projects/index.html').data.content;
   const expected = {
     'modern-cpp': 'libevent-chat-server',
     'parallel-cpp': 'yolo-tracking-service',
@@ -185,4 +182,67 @@ test('mobile article contents are absent on pages and articles without eligible 
   assert.equal(render.call(context, { toc: { enable: false }, content: '<h2 id="disabled">关闭目录</h2>' }), '');
   assert.equal(render.call(context, { content: '<h1 id="title">文章</h1><p>正文</p>' }), '');
   assert.equal(render.call(context, {}), '');
+});
+
+test('series footer and article index link selected fields directly to their case studies', () => {
+  const index = generators.get('engineering-notebook')({ data, posts: { toArray: () => posts } })
+    .find(page => page.path === 'articles/index.html').data.content;
+  assert.equal((index.match(/class="practice-link"/g) || []).length, 8);
+  const withProjects = notebook.buildCatalog(posts, data.homepage.projects);
+  for (const [series, href] of [['RK3588', '/projects/rk3588/'], ['AI模型开发', '/projects/rag/']]) {
+    const post = withProjects.groups.get(series)[0];
+    const footer = notebook.seriesNavigation(post, withProjects);
+    for (const html of [footer, index]) assert.ok(html.includes(`class="practice-link" href="${href}"`));
+  }
+});
+
+test('inline code delimiters are stripped from rendered titles without changing source text or paths', () => {
+  const post = { title: '理解 `std::move` 的语义', source: '_posts/notes/file.md', path: 'notes/old/', content: '正文 `std::move`' };
+  filters.get('before_post_render')(post);
+  assert.equal(post.title, '理解 std::move 的语义');
+  assert.equal(post.content, '正文 `std::move`');
+  assert.equal(post.path, 'notes/old/');
+});
+
+test('normalizes only doubled note URLs in search XML and leaves unrelated resources intact', async () => {
+  const { Readable } = require('node:stream');
+  const generate = filters.get('after_generate');
+  const before = '<url>//notes/engine/</url><url>/notes/other/</url><url>//example.org/</url><content><![CDATA[2026&#x2F;05]]></content>';
+  const writes = [];
+  const route = {
+    get: () => Readable.from([Buffer.from(before)]),
+    set: (file, value) => writes.push([file, value])
+  };
+  for (const path of ['search.xml', 'search.json', undefined]) {
+    await generate.call({ config: { search: { path } }, route });
+  }
+  assert.deepEqual(writes, [['search.xml', before.replace('//notes/', '/notes/').replace('&#x2F;', '/')]]);
+});
+
+test('old RAG citations keep their historical revision and path when the repository is renamed', () => {
+  const prefix = 'https://github.com/ChutianDuan/' + 'Repo/blob/';
+  const target = data.homepage.projects.find(p => p.id === 'rag').source + '/blob/';
+  const filename = '0771a82d698eb155b110653dc5e97831ef3ca46e/README.md';
+  const post = { content: '<a href="' + prefix + filename + '">源码</a><code>' + prefix + '</code>' };
+  filters.get('after_post_render').call({ locals: { get: () => data } }, post);
+  assert.equal(post.content, '<a href="' + target + filename + '">源码</a><code>' + prefix + '</code>');
+});
+
+test('protects display and inline TeX before Markdown without transforming code', () => {
+  const render = filters.get('before_post_render');
+  const fenced = '```sh\n$$ test $$\n```';
+  const inline = '`$HOME$\x60';
+  const code = { source: '_posts/example.md', content: fenced + '\n\n' + inline };
+  const content = code.content;
+  render(code);
+  assert.equal(code.content, content);
+  assert.equal(code.mathjax, undefined);
+
+  const article = { source: '_posts/equations.md', content: "\\[\nW' = W + \\Delta W\n\\]\n\n其中 $C_i$ 和 \\(W\\)\n\n" + content };
+  render(article);
+  assert.equal(article.mathjax, true);
+  assert.ok(article.content.includes('<div class="note-math">\\[\nW&#39; = W + \\Delta W\n\\]</div>'));
+  assert.ok(article.content.includes('<span class="note-math">$C_i$</span>'));
+  assert.ok(article.content.includes('<span class="note-math">\\(W\\)</span>'));
+  assert.ok(article.content.endsWith(content));
 });

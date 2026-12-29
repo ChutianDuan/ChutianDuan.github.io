@@ -1,0 +1,14 @@
+<% const other = project.id === rk.id ? rag : rk; const id = project.sections.at(-1)[0]; %>
+<section class="case-section" id="<%= id %>">
+  <%- include('heading', { section: id, title: '源码、实验与延伸阅读' }) %>
+  <ul class="case-resources">
+    <li><a href="<%= project.source %>">GitHub 仓库<%- include('icon', { icon: 'external' }) %></a><span>实验资料对应 <a href="<%= project.source %>/tree/<%= project.revision %>"><code><%= project.revision.slice(0, 7) %></code></a>，数据记录于 <%= project.date %></span></li>
+    <% project.references.forEach(([key, label, note]) => { %>
+    <li><a href="<%= project.sources[key] %>"><%= label %><%- include('icon', { icon: project.sources[key].startsWith('https') ? 'external' : 'arrow' }) %></a><span><%= note %></span></li>
+    <% }); %>
+  </ul>
+</section>
+<nav class="case-footer" aria-label="继续浏览项目">
+  <a href="/projects/"><%- include('icon', { icon: 'back' }) %>全部项目</a>
+  <a href="<%= other.href %>"><%= other.name %><%- include('icon', { icon: 'arrow' }) %></a>
+</nav>

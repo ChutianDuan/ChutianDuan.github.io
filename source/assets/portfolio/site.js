@@ -2,6 +2,18 @@
   const initializeKnowledgeNavigation = () => {
     const headingOffset = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-height')) + 18;
     const article = document.querySelector('.post-body');
+    // Add a tab stop only when there is content to pan across.
+    const syncScroll = element => {
+      if (element.scrollWidth > element.clientWidth + 1) element.tabIndex = 0;
+      else element.removeAttribute('tabindex');
+    };
+    const watchScroll = 'ResizeObserver' in window
+      ? new ResizeObserver(entries => entries.forEach(entry => syncScroll(entry.target)))
+      : null;
+    for (const panel of document.querySelectorAll('.main-inner.post .post-body .table-container')) {
+      syncScroll(panel);
+      watchScroll?.observe(panel);
+    }
     if (article?.querySelector('.mermaid')) {
       // NexT replaces the source asynchronously. Mermaid can include its temporary
       // measurement area in the viewBox, shrinking the diagram to a corner.
@@ -12,6 +24,8 @@
           svg.setAttribute('viewBox', `${x - 8} ${y - 8} ${width + 16} ${height + 16}`);
           svg.style.width = `${width + 16}px`;
           svg.style.maxWidth = 'none';
+          syncScroll(svg.parentElement);
+          watchScroll?.observe(svg.parentElement);
         }
         if (!article.querySelector('code.mermaid, div.mermaid:not(:has(> svg))')) observer.disconnect();
       };
@@ -19,6 +33,14 @@
       observer.observe(article, { childList: true, subtree: true });
       fitDiagrams();
     }
+    const path = window.location.pathname.replace(/index\.html$/, '');
+    const section = path.startsWith('/notes/') ? '/articles/' : path.startsWith('/projects/') ? '/projects/' : path;
+    document.querySelectorAll('.main-menu a[href]').forEach(link => {
+      if (link.getAttribute('href') === section) {
+        link.classList.add('menu-item-active');
+        link.setAttribute('aria-current', section === path ? 'page' : 'location');
+      }
+    });
     const menuToggle = document.querySelector('.site-nav-toggle .toggle');
     const siteNav = document.querySelector('.site-nav');
     let updateMenu = () => {};
@@ -93,9 +115,16 @@
             }
           });
         }
-        trigger.setAttribute('aria-label', trigger.matches('.popup-btn-close') ? '关闭搜索' : '搜索文章（⌘K / Ctrl+K）');
+        if (trigger.matches('.popup-btn-close')) trigger.setAttribute('aria-label', '关闭搜索');
+        else {
+          trigger.setAttribute('aria-keyshortcuts', 'Meta+K Control+K');
+          if (!trigger.matches('.engineering-search-button')) trigger.setAttribute('aria-label', '搜索文章（⌘K / Ctrl+K）');
+        }
       });
-      document.querySelector('.menu-item-search .popup-trigger')?.insertAdjacentHTML('beforeend', '<kbd class="search-shortcut">⌘K / Ctrl+K</kbd>');
+      for (const trigger of document.querySelectorAll('header.header .popup-trigger')) {
+        trigger.title = trigger.getAttribute('aria-label');
+        trigger.innerHTML = '<svg class="search-glyph" aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7.5"/><path d="m16 16 6 6"/></svg>';
+      }
       const status = document.createElement('p');
       status.className = 'engineering-search-status';
       status.setAttribute('role', 'status');
@@ -107,7 +136,18 @@
         status.textContent = !input.value.trim() ? '搜索全站笔记的标题与正文。' : count ? '' : loaded ? '没有找到匹配文章，请换一个关键词。' : '正在加载搜索索引…';
       };
       input.addEventListener('input', updateStatus);
+      // NexT focuses the input again 500 ms after opening. Keep an early arrow-key
+      // selection unless the reader explicitly tabs or points back to the input.
+      let selectedTitle;
+      popup.addEventListener('pointerdown', () => { selectedTitle = null; });
+      input.addEventListener('focus', event => {
+        if (active && selectedTitle && selectedTitle === event.relatedTarget) {
+          selectedTitle.focus({ preventScroll: true });
+          selectedTitle = null;
+        }
+      });
       popup.addEventListener('keydown', event => {
+        selectedTitle = null;
         if (event.isComposing || !['ArrowDown', 'ArrowUp'].includes(event.key)) return;
         if (document.activeElement !== input && !results.contains(document.activeElement)) return;
         const links = [...results.querySelectorAll('.search-result-title')];
@@ -118,8 +158,9 @@
         if (next < 0 || next >= links.length) {
           input.focus();
         } else {
-          links[next].focus({ preventScroll: true });
-          links[next].scrollIntoView({ block: 'nearest' });
+          selectedTitle = links[next];
+          selectedTitle.focus({ preventScroll: true });
+          selectedTitle.scrollIntoView({ block: 'nearest' });
         }
       });
       window.addEventListener('search:loaded', () => { loaded = true; updateStatus(); });
@@ -166,8 +207,9 @@
               sibling.inert = true;
             }
           }
-          input.focus();
+          input.focus({ preventScroll: true });
         } else {
+          selectedTitle = null;
           isolated.forEach((wasInert, element) => { element.inert = wasInert; });
           isolated.clear();
           // A resize while searching may have changed the menu's visibility.
@@ -280,16 +322,12 @@
         target.tabIndex = -1;
         target.focus({ preventScroll: true });
       }
-      window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - headingOffset(), behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      const distance = target.getBoundingClientRect().top - headingOffset();
+      const instant = Math.abs(distance) > window.innerHeight || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: window.scrollY + distance, behavior: instant ? 'instant' : 'smooth' });
       history.pushState(null, '', link.href);
     }, true);
   };
   document.addEventListener('DOMContentLoaded', initializeKnowledgeNavigation);
-
-  const header = document.querySelector('.column');
-  const updateHeader = () => header?.classList.toggle('is-scrolled', window.scrollY > 12);
-
-  updateHeader();
-  window.addEventListener('scroll', updateHeader, { passive: true });
 
 })();

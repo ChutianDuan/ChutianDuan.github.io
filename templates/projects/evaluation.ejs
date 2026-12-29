@@ -1,0 +1,33 @@
+<%
+const top1 = rankings[0].hits;
+const top10 = rankings[2].hits;
+const comparable = top1.every(Number.isFinite) && top10.every(Number.isFinite);
+%>
+<section class="case-section" id="rag-evaluation">
+  <%- include('heading', { section: 'rag-evaluation', title: '首位命中变多，前十名也更好吗？' }) %>
+  <div class="case-split evaluation" data-switch>
+    <div>
+      <% if (comparable) { %>
+      <p class="section-lead">从基座到第二阶段，正例排到第一名的查询从 <%= number(top1[0]) %> 条增加到 <%= number(top1[2]) %> 条，净增 <strong><%= top1[2] - top1[0] %> 条</strong>。但只看首位，会错过第一轮中跌出前十名的文档。</p>
+      <% } %>
+      <%- include('switcher', { label: '高亮复评指标', options: rankings.map(m => [m.key, m.label]) }) %>
+      <%- include('table', {
+        caption: '同一候选池的独立复评',
+        columns: ['指标', '基座', '第一阶段', '第二阶段'],
+        rows: rankings.map(m => [m.label, ...m.display]), marks: rankings.map(m => m.key)
+      }) %>
+      <p class="experiment-note"><%= highlights.rag.condition %> 每条查询只认一个 BM25 正例。PyTorch 2.6.0 + CUDA 12.4，批量 64，向量归一化，种子 42。<a href="<%= rag.sources.training %>">协议与分数</a></p>
+    </div>
+    <%- include('figure', { kind: rag.id, item: rag.figures.evaluation }) %>
+  </div>
+  <div class="method-notes">
+    <p><strong>排位的变化</strong><% if (comparable) { %>第一轮首位净增 <%= top1[1] - top1[0] %> 条，前十反而净减 <%= top10[0] - top10[1] %> 条。第二轮首位又多了 <%= top1[2] - top1[1] %> 条，前十多了 <%= top10[2] - top10[1] %> 条。<% } %>MRR 看首个正例的倒数排名，NDCG 对靠后的命中折价。</p>
+    <p><strong>复评的边界</strong>训练和验证的归一化查询已分开，但有 531 篇验证候选也出现在第一阶段训练中。三元组复评与训练期验证分开计算。第二阶段还改了学习率、间隔和训练步数，难负例的单独贡献需要进一步对照。</p>
+  </div>
+  <div class="case-subsection">
+    <h3>回到具体查询</h3>
+    <% rag.examples.forEach(item => { %>
+    <div class="query-example"><strong>“<%= item.text %>”</strong><span aria-label="基座到两个微调阶段的正例排名"><%= item.ranks.map(rank => '#' + rank).join(' → ') %></span><p><%= item.explanation %></p></div>
+    <% }); %>
+  </div>
+</section>

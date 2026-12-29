@@ -1,0 +1,9 @@
+<% const result = highlights[item.id]; %>
+<div class="project-facts">
+  <dl class="project-numbers" aria-label="<%= item.name %> 实验结果">
+    <% result.stats.forEach(([name, value, unit]) => { %>
+    <div><dt><%= name %></dt><dd><%= value %><% if (unit && value !== '未测试') { %> <small><%= unit %></small><% } %></dd></div>
+    <% }); %>
+  </dl>
+  <p class="experiment-note"><%= result.condition %> <a href="<%= result.report %>">实验记录<%- include('icon', { icon: 'external' }) %></a></p>
+</div>

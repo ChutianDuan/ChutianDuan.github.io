@@ -1,0 +1,17 @@
+<%
+const [file, caption, size, mobile] = item;
+const board = kind === 'rk3588';
+const path = '/assets/' + (board ? 'yolo' : 'rag') + '/workbench/' + file;
+const preview = board && (file === 'workbench' || file === 'video');
+%>
+<figure class="case-figure">
+  <a href="<%= path %>.png" data-zoom aria-label="放大查看 · <%= caption %>">
+    <img src="<%= path %>.png" width="<%= board ? 1536 : 1440 %>" height="<%= board ? 1024 : size %>"
+      <% if (preview) { %>srcset="<%= path %>-900.webp 900w, <%= path %>-1536.webp 1536w" sizes="(max-width: 900px) calc(100vw - 40px), 660px"<% } %>
+      alt="<%= caption %>" loading="<%= locals.eager ? 'eager' : 'lazy' %>" decoding="async"<% if (locals.eager) { %> fetchpriority="high"<% } %>>
+    <span class="expand-image"><%- include('icon', { icon: 'expand' }) %></span>
+  </a>
+  <figcaption><%= caption %><% if (mobile) { %>
+    <a href="/assets/rag/workbench/<%= mobile %>.png" data-zoom data-caption="手机端 · <%= caption %>">查看手机界面</a>
+  <% } %></figcaption>
+</figure>

@@ -7,11 +7,10 @@ sidebar: false
 toc:
   enable: false
 header: false
+portfolio: true
 ---
 
 {% raw %}
-<link rel="stylesheet" href="/assets/portfolio/portfolio.css">
-
 <section class="portfolio-page">
   <section class="portfolio-section">
     <div class="portfolio-section-heading">
@@ -24,13 +23,17 @@ header: false
         <strong>GitHub 主页</strong>
         <span>项目代码和更新记录。</span>
       </a>
-      <a class="portfolio-link-card" href="https://github.com/ChutianDuan/Repo">
-        <strong>RAG Gateway Stack</strong>
-        <span>导入文档、检索问答，查看回答引用和 Agent 工具调用。</span>
+      <a class="portfolio-link-card" href="https://github.com/ChutianDuan/YOLO26-RK3588">
+        <strong>RK3588 VisionTrack</strong>
+        <span>双摄检测、跨镜跟踪、三核调度与板端实测。</span>
+      </a>
+      <a class="portfolio-link-card" href="https://github.com/ChutianDuan/agentic-rag-workbench">
+        <strong>Model Lab</strong>
+        <span>检索微调、难负例挖掘、知识问答与引用溯源。</span>
       </a>
       <a class="portfolio-link-card" href="https://github.com/ChutianDuan/Yolo">
-        <strong>YOLO Tracking</strong>
-        <span>道路图片、上传视频和多路实时流的目标检测与跟踪。</span>
+        <strong>Yolo 主机工程</strong>
+        <span>主机侧训练、推理部署与七路跨镜关联评测。</span>
       </a>
       <a class="portfolio-link-card" href="https://github.com/ChutianDuan/chat_server">
         <strong>Chat Server</strong>
@@ -39,6 +42,10 @@ header: false
       <a class="portfolio-link-card" href="https://github.com/ChutianDuan/Fighting">
         <strong>Fighting Netcode</strong>
         <span>客户端预测、服务器校正与输入重放的动作游戏同步 Demo。</span>
+      </a>
+      <a class="portfolio-link-card" href="https://github.com/ChutianDuan/ScrewMetrology">
+        <strong>ScrewMetrology</strong>
+        <span>比较主轴估计方案，按亚像素边缘测量螺钉外形。</span>
       </a>
       <a class="portfolio-link-card" href="/archives/">
         <strong>知识地图</strong>

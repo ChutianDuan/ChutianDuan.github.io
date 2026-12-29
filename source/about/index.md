@@ -7,22 +7,21 @@ sidebar: false
 toc:
   enable: false
 header: false
+portfolio: true
 ---
 
 {% raw %}
-<link rel="stylesheet" href="/assets/portfolio/portfolio.css">
-
 <section class="portfolio-page">
   <section class="portfolio-section">
     <div class="portfolio-section-heading">
       <h1>关于</h1>
-      <p>我是无名，主要做视觉模型部署与 C++ 系统开发。这里记录从模型推理、缓冲管理到网络服务的实现过程，也保留测试条件和调试记录。</p>
+      <p>我是无名，主要做视觉模型部署与 C++ 系统开发。这里记录从检索模型微调、板端推理到网络服务的实现过程，也保留测试条件和调试记录。</p>
     </div>
 
     <div class="portfolio-focus-grid">
-      <div><h2>视觉模型部署</h2><p>在 <a href="/projects/rk3588/">RK3588 Edge Vision</a> 中，用 YOLO 和 ByteTrack 分别跟踪两路画面中的行人，再用 OSNet 提取外观特征，让匹配的轨迹共用一个全局 ID。<a href="/notes/rk3588/">板端笔记</a>记录了从设备驱动到图像缓冲和 NPU 推理的过程。</p></div>
+      <div><h2>视觉模型部署</h2><p>在 <a href="/projects/rk3588/">RK3588 VisionTrack</a> 中，用 YOLO26 和 ByteTrack 分别跟踪两路画面中的行人，再用 OSNet 提取外观特征，让匹配的轨迹共用一个全局 ID。<a href="/notes/rk3588/">板端笔记</a>记录了从设备驱动到图像缓冲和 NPU 推理的过程。</p></div>
       <div><h2>C++ 系统开发</h2><p>用 Drogon 和 libevent 写网络服务，处理连接分发、线程协作和慢客户端积压；通过游戏同步 Demo 理解预测、回滚与状态一致性。</p></div>
-      <div><h2>AI 应用</h2><p>将文档解析、检索与回答生成接成服务，处理后台任务、流式回答，以及 Agent 的工具调用和引用记录。</p></div>
+      <div><h2>AI 应用</h2><p>在 <a href="/projects/rag/">Model Lab</a> 里训练检索模型，复盘难负例如何改变文档排名。沿着 Agent 的工具记录，把回答里的关键信息追溯到原文。</p></div>
       <div><h2>实现与验证</h2><p>笔记从具体问题出发，记录可运行的实现、测试条件和排查过程。项目页链接到代码与验证记录，文章按专题整理，方便沿着问题继续查阅。</p></div>
     </div>
 

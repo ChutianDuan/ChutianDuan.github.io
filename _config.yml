@@ -67,6 +67,8 @@ prismjs:
 # order_by: Posts order. (Order by date descending by default)
 index_generator:
   path: blog
+  # Keep the legacy numbered pages lightweight without repeating full articles and heading IDs.
+  layout: [archive]
   per_page: 10
   order_by: -date
 
@@ -110,7 +112,7 @@ search:
   path: search.xml
   field: post
   content: true
-  format: html
+  format: striptags
 
 # Deployment
 ## Docs: https://hexo.io/docs/one-command-deployment

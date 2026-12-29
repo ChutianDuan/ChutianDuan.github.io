@@ -1,58 +1,43 @@
-<% const cameras = [{ name: 'A', local: 7 }, { name: 'B', local: 12 }]; %>
-<section class="rk-section rk-cross-camera" id="rk-cross-camera" aria-labelledby="rk-cross-camera-title">
-  <header class="rk-section-heading">
-    <<%= heading %> class="rk-section-title" id="rk-cross-camera-title">两路轨迹如何共用一个 ID</<%= heading %>>
-    <p class="rk-prose">ByteTrack 的局部 ID 只在各自的摄像头内有效。行人从一个视角走到另一个视角时，OSNet 从行人框内的图像提取外观特征。跨镜匹配模块比较两路轨迹的特征，匹配成功就沿用已有的全局 ID，未匹配的新轨迹则分配新的全局 ID。</p>
-  </header>
-  <figure class="rk-architecture-figure">
-    <% for (const compact of [false, true]) {
-      const layout = compact ? 'compact' : 'wide';
-      const prefix = 'rk-tracks-' + layout;
-    %>
-    <svg class="rk-architecture-svg rk-architecture-<%= layout %>" role="img" aria-labelledby="<%= prefix %>-title <%= prefix %>-desc" viewBox="<%= compact ? '0 0 380 500' : '0 0 1200 216' %>">
-      <title id="<%= prefix %>-title">双摄行人跟踪与全局 ID 分配示意</title>
-      <desc id="<%= prefix %>-desc">摄像头 A 和 B 分别进行 YOLO 检测和 ByteTrack 跟踪。跨镜匹配模块利用 OSNet 提取的行人外观特征，将两条局部轨迹关联到同一个全局 ID。</desc>
-      <defs>
-        <marker id="<%= prefix %>-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-          <path d="M1 1 9 5 1 9" fill="none" stroke="#075cff" stroke-width="1.5"/>
-        </marker>
-      </defs>
-      <g fill="none" stroke="#075cff" stroke-width="1.7" marker-end="url(#<%= prefix %>-arrow)">
-        <% if (compact) { %>
-        <path d="M95 80V105"/><path d="M285 80V105"/>
-        <path d="M95 177V202"/><path d="M285 177V202"/>
-        <path d="M95 274V293H190V314"/><path d="M285 274V293H190V314"/>
-        <path d="M190 386V418"/>
-        <% } else { %>
-        <path d="M190 54H235"/><path d="M190 162H235"/>
-        <path d="M415 54H460"/><path d="M415 162H460"/>
-        <path d="M640 54H700V108H756"/><path d="M640 162H700V108H756"/>
-        <path d="M936 108H1010"/>
-        <% } %>
-      </g>
-      <g text-anchor="middle" font-size="<%= compact ? 16 : 19 %>" fill="#0b0e14">
-        <% cameras.forEach(({ name, local }, lane) => {
-          const steps = [['摄像头 ' + name, 'YOLO 检测'], ['ByteTrack', '局部 ID ' + local], ['OSNet', '行人外观特征']];
-          steps.forEach(([title, label], step) => { %>
-        <g transform="translate(<%= compact ? 95 + 190 * lane : 100 + 225 * step %> <%= compact ? 44 + 97 * step : 54 + 108 * lane %>)">
-          <rect x="<%= compact ? -85 : -90 %>" y="-36" width="<%= compact ? 170 : 180 %>" height="72" fill="#fff" stroke="#dfe4ec"/>
-          <text y="-4" font-weight="650"><%= title %></text>
-          <text y="21" fill="#4f5968"><%= label %></text>
-        </g>
-        <% }); }); %>
-        <g transform="translate(<%= compact ? '190 350' : '846 108' %>)">
-          <rect x="-90" y="-36" width="180" height="72" fill="#f4f7fb" stroke="#dfe4ec"/>
-          <text y="-4" font-weight="650">跨镜匹配</text>
-          <text y="21" fill="#4f5968">比较两路特征</text>
-        </g>
-        <g transform="translate(<%= compact ? '190 454' : '1100 108' %>)">
-          <rect x="-90" y="-36" width="180" height="72" fill="#fff" stroke="#075cff"/>
-          <text y="-4" font-weight="650" fill="#075cff">全局 ID 3</text>
-          <text y="21" fill="#4f5968">同一位行人</text>
-        </g>
-      </g>
-    </svg>
-    <% } %>
-    <figcaption>匹配成功的示例。摄像头 A 的局部 ID 7 和摄像头 B 的局部 ID 12 同时指向全局 ID 3。图中编号仅用于说明关联关系。</figcaption>
-  </figure>
+<section class="case-section" id="rk-cross-camera">
+  <%- include('heading', { section: 'rk-cross-camera', title: '从两条局部轨迹到一个全局 ID' }) %>
+  <%- include('diagram') %>
+  <div class="case-split" id="rk-association">
+    <div>
+      <p class="section-lead">画面 A 里有一条 L1，画面 B 里也有一条 L1。两个编号由各自的跟踪器分配，怎样判断它们指向同一人？</p>
+      <ol class="explain-list">
+        <li><h3>各自跟踪</h3><p>两路各运行一个 ByteTrack。高分框用来匹配主轨迹，低分框可接回部分遮挡的目标。预测位置只供预览，真正的检测才写回轨迹。</p></li>
+        <li><h3>用原图提取外观</h3><p>已确认的行人框须满足得分 ≥ 0.30，可见面积 ≥ 50%，裁后至少 16×32。每帧最多取 4 人，缩放到 128×256，OSNet 输出归一化的 512 维向量。</p></li>
+        <li><h3>跨镜分配</h3><p>按源时间每 100 ms 归一批，保留已有绑定。余弦相似度达到 0.65 的候选参与一对一匹配。可向前查找 3 秒内的外观记录，证据不足就保留局部 ID。</p></li>
+      </ol>
+      <p class="experiment-note"><a href="<%= rk.sources.tracking %>">外观与分配实现</a> · <a href="<%= rk.sources.architecture %>">轨迹、候选与事件</a></p>
+    </div>
+    <%- include('figure', { kind: rk.id, item: rk.figures.hero }) %>
+  </div>
+  <div class="case-subsection">
+    <h3>回查一次交接</h3>
+    <div class="handoff-chain" aria-label="受控交接样例中的 G1">
+      <div><span>相机 A · 离场前</span><strong>A / L1</strong><time datetime="PT1.166S">00:01.166</time></div>
+      <div><span>跨镜候选</span><strong>G1</strong><span>余弦相似度 0.975</span></div>
+      <div><span>相机 B · 第 71 帧</span><strong>B / L1</strong><time datetime="PT2.333S">00:02.333</time></div>
+    </div>
+    <p class="case-prose">B 路这次特征提取用时 7.46 ms，从源帧到关联结果共 126.17 ms。用 <code>camera_id + frame_id + det_id</code> 把异步事件连回原框，就能从交接记录跳到这一帧，再查它在两幅图上的轨迹。</p>
+    <div class="paired-figures">
+      <% [rk.figures.handoff, rk.figures.track].forEach(item => { %>
+      <%- include('figure', { kind: rk.id, item }) %>
+      <% }); %>
+    </div>
+    <p class="experiment-note">交接样例由两人、三张非空静帧变换并重复组成，800×600，每路 30 FPS、180 帧。它用于核对事件回填与交接逻辑。<a href="<%= rk.sources.validation %>">复现条件</a></p>
+  </div>
+  <div class="case-subsection case-split">
+    <div>
+      <h3>换到七个真实视角，收益还剩多少？</h3>
+      <p>我在主机上单独跑了 WILDTRACK。用真值框检索时，微调让首位命中率提高了 18.39 个百分点。换成 YOLO26s 检测框和 ByteTrack 轨迹后，全局 IDF1 只提高 2.36 个百分点。漏检的行人没有机会进入外观匹配。</p>
+      <p class="experiment-note">RTX 3090，PyTorch 2.6.0 + CUDA 12.4。测试段 40 个同步时刻、7 路、5,173 个标注框。检索用 223 个查询和 4,950 张图库裁剪，跟踪固定检测与局部轨迹。<a href="<%= rk.sources.wildtrack %>">独立主机实验</a></p>
+    </div>
+    <%- include('table', {
+      caption: 'WILDTRACK 测试段 · OSNet 微调前后',
+      columns: ['评价指标', 'MSMT17 预训练', '微调第 5 轮'],
+      rows: [['Rank-1', '31.39%', '49.78%'], ['ReID mAP', '17.79%', '32.56%'], ['全局 IDF1', '36.48%', '38.84%']]
+    }) %>
+  </div>
 </section>

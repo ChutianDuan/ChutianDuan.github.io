@@ -1,0 +1,14 @@
+<div class="results-wrap" tabindex="0" role="region" aria-label="<%= caption %>">
+  <table class="results-table">
+    <caption><%= caption %></caption>
+    <thead><tr><% columns.forEach(title => { %><th scope="col"><%= title %></th><% }); %></tr></thead>
+    <tbody>
+    <% rows.forEach(([name, ...values], index) => { %>
+      <tr<% if (locals.marks) { %> data-mark="<%= marks[index] %>"<% } %>>
+        <th scope="row"><%= name %></th>
+        <% values.forEach(value => { %><td><%= value ?? '未测试' %></td><% }); %>
+      </tr>
+    <% }); %>
+    </tbody>
+  </table>
+</div>

@@ -1,6 +1,6 @@
+{% if page.portfolio %}
+<link rel="stylesheet" href="{{ url_for('/assets/portfolio/portfolio.css') }}?v=4">
+{% endif %}
 <script>
   document.documentElement.classList.add('js');
-  if (location.pathname === '/' || location.pathname === '/index.html') {
-    document.documentElement.classList.add('home-page');
-  }
 </script>

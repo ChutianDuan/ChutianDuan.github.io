@@ -1,30 +1,35 @@
 'use strict';
 
 const path = require('node:path');
+const { portfolio } = require('../lib/portfolio');
 
-function projectPages(rk, render) {
-  if (!rk) throw new Error('RK3588 project data missing: source/_data/rk3588.yml');
+function projectPages(data, render) {
+  const context = portfolio(data);
+  const { rk, rag } = context;
   return [
-    { pageKind: 'index', route: 'projects/index.html', title: '项目', description: '无名的视觉部署与 C++ 系统项目，包含 RK3588 实测、代码仓库和工程笔记。' },
-    { pageKind: 'detail', route: 'projects/rk3588/index.html', title: rk.title, description: rk.summary }
-  ].map(({ pageKind, route, title, description }) => ({
-    path: route,
+    { href: '/projects/', name: '项目', summary: context.home.description, template: 'index' },
+    { ...rk, template: 'detail' },
+    { ...rag, template: 'rag' }
+  ].map(project => ({
+    path: project.href.slice(1) + 'index.html',
     layout: ['page'],
     data: {
-      title,
-      description,
+      title: project.name,
+      description: project.summary,
       __page: true,
+      portfolio: true,
       header: false,
       sidebar: false,
       toc: { enable: false },
       comments: false,
-      content: render({ path: path.join(__dirname, '../templates/projects', `${pageKind}.ejs`) }, { rk, pageKind })
+      content: render({ path: path.join(__dirname, '../templates/projects', project.template + '.ejs') },
+        { ...context, project })
     }
   }));
 }
 
 hexo.extend.generator.register('project-pages', locals => projectPages(
-  locals.data.rk3588,
+  locals.data,
   (template, data) => hexo.render.renderSync(template, data)
 ));
 

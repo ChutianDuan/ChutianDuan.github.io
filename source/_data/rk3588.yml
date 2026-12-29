@@ -1,104 +1,103 @@
-title: RK3588 Edge Vision
-subtitle: 双摄像头行人检测与跨镜跟踪
-summary: 在 RK3588 上，YOLO 分别检测两路画面中的行人，ByteTrack 在每路视频内维护轨迹。系统用 OSNet 提取行人外观特征，匹配两路轨迹，让同一位行人在切换视角后沿用同一个全局 ID。
-tags: [C++17, Linux, V4L2, DMA-BUF, RGA, RKNN, YOLO, ByteTrack, OSNet]
-defaultBenchmark: hybrid
-modelReductionPercent: 42.62
+subtitle: 双摄检测与跨镜跟踪
+summary: 两路相机各自检测和跟踪行人，共享三颗 NPU 核。YOLO26 找到行人，ByteTrack 维护局部轨迹，OSNet 用外观特征关联不同镜头里的同一人。
+condition: RK3588A · 双路同源 MJPEG 回放，800×600，每路约 30.1 FPS。COCO 640×640 INT8 + OSNet FP16，共享调度，4 轮中位数。
+protocol: 关闭预览和 Web 发布，每轮预热 2 秒、测量 10 秒。检测 P99 从源帧时间戳计至检测完成。
+sections:
+  - [rk-cross-camera, 跨镜跟踪]
+  - [rk-architecture, 数据流水线]
+  - [rk-scheduling, 三核调度]
+  - [rk-benchmark, 量化对比]
+  - [rk-monitor, 性能监控]
+  - [rk-journal, 工程记录]
+  - [rk-sources, 资料]
+# 原总览包含完整专题。旧书签现在落在对应的专题入口。
+directoryAliases:
+  rk-architecture: [rk-baseline, rk-journal-entry-0]
+  rk-scheduling: [rk-journal-entry-1]
+  rk-benchmark: [rk-accuracy-title, rk-journal-entry-2]
+  rk-monitor: [rk-camera-title]
+  rk-journal: [rk-journal-entry-3, rk-journal-entry-4]
 sources:
-  repository: https://github.com/ChutianDuan/Yolo
-  deployment: https://github.com/ChutianDuan/Yolo/blob/d527fd2ac416e52dbd37e10bbbfaf4ef3f268ab7/README_RK3588.md
-  note: /notes/liunx-c-工程化/5-onnx模型导出与部署优化/
-  learning: /notes/rk3588/
-  fixesRoot: https://github.com/ChutianDuan/shimeta-rk3588-linux-fixes/tree/10c760515b1e0a3eb90badba7e3193ff1ad495c1
+  diagram: handbook/rk3588-dual-camera-architecture.png
+  validation: handbook/validation.md
+  architecture: handbook/architecture.md
+  protocol: handbook/experiments.md
+  schedule: yolo_run/deploy/DUAL_NPU_SCHEDULING.md
+  pipeline: handbook/results/pipeline.md
+  results: handbook/results/reference.json
+  ptq: handbook/results/ptq.json
+  models: handbook/models.md
+  timing: handbook/results/timing.json
+  coverage: handbook/results/coverage.json
+  dual: handbook/results/dual-soak.json
+  single: handbook/results/single-soak.json
+  hardware: handbook/results/hardware.json
+  tracking: yolo_run/tracking/person_reid.cpp
+  wildtrack: https://github.com/ChutianDuan/Yolo/blob/037f866cc6e6b5bd97954caf6ec1ec928e71c73b/osnet/docs/wildtrack.md
+  yolo: https://github.com/ChutianDuan/Yolo
   fixesIssues: https://github.com/ChutianDuan/shimeta-rk3588-linux-fixes/blob/10c760515b1e0a3eb90badba7e3193ff1ad495c1/docs/porting-issues.md
   fixesValidation: https://github.com/ChutianDuan/shimeta-rk3588-linux-fixes/blob/10c760515b1e0a3eb90badba7e3193ff1ad495c1/docs/validation.md
-implementation:
-  - title: 混合精度量化
-    text: 先建立 PTQ INT8 基线，再通过逐层分析将敏感位置保留为 FP16，用 RKNN-Toolkit2 导出固定混合精度模型。
-  - title: DMA-BUF 与帧租约
-    text: YUYV 采集直接共享给 RGA / RKNN，稳态应用层上传为 0 字节；MJPEG 保留一次压缩包复制，解码后由 MPP / RGA / RKNN 共享图像缓冲。帧租约与 RAII 负责资源归还。
-  - title: 三个独立 Worker
-    text: 每个 Worker 持有独立的 RKNN Context、RGA 预处理目标和输入输出缓冲，分别绑定 NPU Core0 / 1 / 2，并发处理单路视频的不同帧。
-  - title: 有界队列与跟踪输出
-    text: 等待槽保留最新帧；YOLO26 检测结合 ByteTrack 校正轨迹，按帧序号和时间水位拒绝迟到结果，JSONL 记录检测、轨迹和运行资源。
-replay:
-  date: '2026-10-19'
-  input: 单路交通 JPEG 序列回放
-  durationSeconds: 600.03
-  inputFrames: 18066
-  inputFps: 30.107
-  outputFrames: 18066
-  inputSize: 800×608
-  pipeline: MPP NV12 → RGA RGB 800×608 → RKNN
-  workers: 三 Context split，分别绑定 NPU Core0 / 1 / 2
-  confidence: 0.25
-  detectFps: 0
-  display: 关闭预览，保留画框与跟踪
-  statistics: FPS 与 RSS 排除前 30 秒及末尾 30 帧
-  throughputNote: 输入约 30.107 FPS，检测速率受输入限制；该结果不是 NPU 的最大吞吐量。
-accuracy:
-  images: 202
-  dataset: BDD100K training 同一序列
-  classes: 6
-  confidence: 0.25
-  iou: 0.5
-  note: 独立精度评估；Hybrid 尚未测试，不用 FP16 或 INT8 的结果代填。
-benchmarks:
-  - id: fp16
-    label: FP16
-    fps: 14.42
-    modelMib: 21.20
-    rssMib: 252.21
-    cpuPercent: 193.89
-    inferredFrames: 8658
-    inputFrames: 18066
-    acceptedFrames: 8655
-    lateFrames: 3
-    map50: 49.91
-    map5095: 24.37
-    f1: 58.04
-  - id: int8
-    label: INT8
-    fps: 30.11
-    modelMib: 11.62
-    rssMib: 128.48
-    cpuPercent: 30.53
-    inferredFrames: 18066
-    inputFrames: 18066
-    map50: 29.04
-    map5095: 8.41
-    f1: 35.85
-  - id: hybrid
-    label: Hybrid
-    fps: 30.11
-    modelMib: 12.17
-    rssMib: 146.17
-    cpuPercent: 37.93
-    inferredFrames: 18066
-    inputFrames: 18066
-    map50: null
-    map5095: null
-    f1: null
-cameraRuns:
-  - id: yuyv
-    label: YUYV 摄像头
-    date: '2026-10-18'
-    frames: 3000
-    capture: 800×600 / 15 FPS
-    pipeline: YUYV → RGA → RKNN
-    outputFps: 14.998
-    detectFps: 14.998
-    latencyLabel: 采集到结果 P95
-    latencyMs: 110.076
-    ageP95Ms: null
-  - id: mjpeg
-    label: MJPEG 摄像头
-    date: '2026-10-18'
-    frames: 3000
-    capture: 800×600 / 30 FPS
-    pipeline: MJPEG → MPP → RGA → RKNN split
-    outputFps: 30.00
-    detectFps: 30.00
-    latencyLabel: 输出 P95
-    latencyMs: 36
-    ageP95Ms: 104
+  learning: /notes/rk3588/
+  note: /notes/liunx-c-工程化/5-onnx模型导出与部署优化/
+  articleIndex: /articles/#rk3588
+references:
+  - [validation, 板端验收, 回放清单、实摄条件、计量口径与复现命令]
+  - [results, 实验原始读数, 每轮运行编号、分位数与报告摘要]
+  - [architecture, 数据与线程, 追踪图像缓冲、线程交接与归还时机]
+  - [yolo, Yolo 主机工程, 训练、CPU 部署与 WILDTRACK 七路实验]
+  - [learning, RK3588 学习导航, 从设备树、DMA 到摄像头与 AI 流水线]
+  - [note, 模型导出与部署, ONNX 接口与推理优化笔记]
+  - [articleIndex, 专项文章目录, 按章节查找板级实践笔记]
+diagram:
+  path: /assets/yolo/rk3588-dual-camera-architecture
+  preview: 1920
+  width: 3840
+  height: 2160
+  alt: 双路局部 ID 07 和 12 关联为全局 ID 01，Core 2 交替处理检测和外观特征，MPP、RGA 与 RKNN 共享图像缓冲。
+  caption: RK3588 双摄系统架构示意 · 右上角的鸟瞰轨迹需要现场地面标定。中间的调度条表示分工，未按耗时绘制。
+  links:
+    - [rk-association, 跨镜关联]
+    - [rk-scheduling, 三核派发]
+    - [rk-architecture, 缓冲交接]
+figures:
+  overview: [workbench, 双路工作台 · 同源回放中，A、B 两路联动选中全局轨迹 G1。]
+  hero: [video, 单路文件回放 · BDD100K 中的检测框与局部轨迹来自板端输出。]
+  handoff: [handoff, 受控交接样例 · 原图已隐藏，事件日志保留了交接前后的局部轨迹。]
+  track: [cross-path, G1 的 66 次观测 · 两幅图使用各自相机的像素坐标，未做地面标定。]
+  dispatch: [dispatch, 实际派发记录 · Core 2 在两路检测间穿插行人特征提取。]
+  monitor: [pipeline, 一次双路工作台采样 · 上方是各路帧率，下方是压缩包、同步、检测与特征队列。]
+soakProtocol:
+  dual:
+    label: 双路同源回放
+    condition: 每路 30 FPS，循环 1,210 帧。共享三核，OSNet FP16 开启。按源时间戳计时。
+  single:
+    label: 单台 USB 实摄
+    condition: UVC 约 30 FPS，Core 0 / 1 各一个 Context。开启防抖与 Trace，关闭编码。按帧到达时间计时。
+# 每列是一轮派发决策。用于讲解线程分工，不表示实测时刻或连续的原始帧号。
+schedules:
+  shared:
+    label: 共享调度
+    lanes:
+      - [A1, B2, A4, B5, A7, B8]
+      - [B1, A2, B4, A5, B7, A8]
+      - [空闲, A3, 特征 A, B6, 特征 B, A9]
+    steps:
+      - A、B 的第一帧各占一个 Worker。尚无行人裁剪，第三个 Worker 空闲。
+      - 两路都能交给任意空闲的检测 Worker。A2 正在处理时，Core 2 可以接手 A3。
+      - 有合格的 A 路裁剪可用。Worker 2 切到独立的 OSNet Context，另两路检测继续。
+      - B 路新帧等待检测。若已等待至少 33 ms，Worker 2 下次取任务时优先检测。
+      - 两路共用的特征派发间隔到期后，Worker 2 可以处理 B 路裁剪。
+      - 提取特征结束，Core 2 重新接手检测。各路只按帧序校正 ByteTrack。
+  dedicated:
+    label: 独占调度
+    lanes:
+      - [A1, A2, A4, A5, A7, A8]
+      - [B1, B2, B4, B5, B7, B8]
+      - [空闲, 空闲, 特征 A, 空闲, 特征 B, 空闲]
+    steps:
+      - A 路只交给 Worker 0，B 路只交给 Worker 1。Worker 2 等待行人裁剪。
+      - 两个检测 Worker 都忙时，A3 只能进入 A 路的单帧等待槽。
+      - A4 到来时 A3 仍未派发，等待槽改留 A4。Worker 2 只提取特征。
+      - A、B 同时有新帧。即使 Core 2 空闲，它也不参与检测。
+      - Worker 2 提取 B 路特征。B6 等待期间被更新的 B7 取代。
+      - 两个检测 Worker 继续按相机分工。未检测的帧无法提供新的观测。

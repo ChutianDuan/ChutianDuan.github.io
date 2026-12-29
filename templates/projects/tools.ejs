@@ -1,0 +1,11 @@
+<dialog class="image-dialog" aria-labelledby="image-title">
+  <header>
+    <p id="image-title"></p>
+    <button type="button" data-out aria-label="缩小">−</button>
+    <button type="button" data-in aria-label="放大">+</button>
+    <button type="button" data-resize>原始尺寸</button>
+    <button type="button" data-close aria-label="关闭大图"><%- include('icon', { icon: 'close' }) %></button>
+  </header>
+  <div class="image-viewport" tabindex="0" aria-label="原图，可滚动查看"></div>
+</dialog>
+<script src="/assets/portfolio/projects.js" defer></script>

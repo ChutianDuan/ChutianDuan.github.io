@@ -50,7 +50,7 @@ toc:
   number: false
   wrap: true
   expand_all: false
-  max_depth: 4
+  max_depth: 3
 
 creative_commons:
   license: by-nc-sa
@@ -125,7 +125,7 @@ theme_color:
   dark: "#ffffff"
 
 busuanzi_count:
-  enable: true
+  enable: false
   total_visitors: true
   total_visitors_icon: fa fa-user
   total_views: true
@@ -138,6 +138,11 @@ local_search:
   top_n_per_article: 2
   unescape: false
   preload: false
+
+math:
+  every_page: false
+  mathjax:
+    enable: true
 
 mermaid:
   enable: true

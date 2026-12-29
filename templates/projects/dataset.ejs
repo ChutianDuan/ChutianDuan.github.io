@@ -1,0 +1,30 @@
+<%
+const [one, two] = rag.training;
+const counts = [
+  [number(one.samples + rag.queries), '训练查询', 'DuReader 的训练查询，每条先构造一组三元组。'],
+  [number(one.samples), '第一阶段三元组', '按归一化后的查询分组，留出 ' + number(rag.queries) + ' 条做验证。'],
+  [number(two.samples), '第二阶段三元组', '保留原始样本，混入 ' + number(two.samples - one.samples) + ' 条去重后的向量挖掘样本。']
+];
+%>
+<section class="case-section" id="rag-data">
+  <%- include('heading', { section: 'rag-data', title: '从原始查询到难负例' }) %>
+  <%- include('diagram') %>
+  <p class="section-lead">检索器要学会把更相关的文档排在前面。我先用关键词排序生成训练信号，再让第一轮模型找出相似度很高、却没有被标成正例的文档。</p>
+  <ol class="corpus-flow">
+    <% counts.forEach(([value, label, detail]) => { %>
+    <li><strong><%= value %></strong><span><%= label %></span><p><%= detail %></p></li>
+    <% }); %>
+  </ol>
+  <div class="method-notes method-detail">
+    <div>
+      <h3>第一轮 · BM25 弱监督</h3>
+      <p>从 8,077,511 条原始文档中去掉 1,890 条短文本。每个问题用 BM25 取前 50 篇，首位当正例，从第 10–30 名随机抽取文档与正文都不同的负例。</p>
+      <p>这些标签描述的是词项匹配结果。即使两段文字都能回答问题，也可能恰好被放在三元组的两边。</p>
+    </div>
+    <div>
+      <h3>第二轮 · 模型挖掘难负例</h3>
+      <p>只用训练集建池，历史记录有 154,767 篇去重候选。当前实现从向量前 50 名中排除已知正例，取最多 3 篇与最佳正例分差大于 0 且不超过 0.15 的文档，数量不足时用 BM25 负例补齐。</p>
+      <p>复盘历史样本时，有 76,443 条向量负例的分差超过 0.15。今天按严格阈值重跑，样本量会变。<a href="<%= rag.sources.training %>">核对挖掘口径</a></p>
+    </div>
+  </div>
+</section>

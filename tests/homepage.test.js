@@ -1,20 +1,15 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
-const yaml = require('js-yaml');
-const ejsRenderer = require('hexo-renderer-ejs/lib/renderer');
+const { data, render } = require('./portfolio-fixture');
 
 global.hexo = { extend: { generator: { register() {} } } };
 const { homepagePage } = require('../scripts/homepage');
 delete global.hexo;
 
-const home = yaml.load(fs.readFileSync(path.join(__dirname, '../source/_data/homepage.yml'), 'utf8'));
-const rk = yaml.load(fs.readFileSync(path.join(__dirname, '../source/_data/rk3588.yml'), 'utf8'));
-const render = (template, locals) => ejsRenderer({ ...template, text: fs.readFileSync(template.path, 'utf8') }, locals);
-const page = () => homepagePage(structuredClone(home), structuredClone(rk), render);
+const home = data.homepage;
+const page = () => homepagePage(structuredClone(data), render);
 
 test('homepage is one NexT page with a single heading and no article TOC', () => {
   const output = page();
@@ -35,7 +30,7 @@ test('five projects keep their exact slogans, anchors, sources and tab-panel rel
   for (const project of home.projects) {
     assert.ok(html.includes(project.name), project.name);
     assert.ok(project.slogan.every(line => html.includes(line)), project.id);
-    assert.ok(html.includes(`href="${project.href}"`), project.href);
+    assert.ok(html.includes(`href="${project.href || '/projects/#' + project.anchor}"`), project.id);
     assert.ok(html.includes(`href="${project.source}"`), project.source);
     assert.ok(html.includes(`aria-controls="showcase-panel-${project.id}"`));
     assert.ok(html.includes(`aria-labelledby="showcase-tab-${project.id}"`));
@@ -58,28 +53,30 @@ test('the RK panel is initially readable and other panels remain hidden until se
   assert.match(html, /class="showcase-rail"[^>]*\shidden/);
 });
 
-test('the RK cover and introduction describe pedestrian association before the single-stream baseline', () => {
+test('the RK cover and introduction describe pedestrian association before the dual replay conditions', () => {
   const html = page().data.content;
   const panel = html.match(/<section[^>]+id="showcase-panel-rk3588"[^>]*>([\s\S]*?)<\/section>/)[1];
   assert.match(panel, /双摄像头，[\s\S]*跨镜跟踪同一目标。/);
   assert.match(panel, /YOLO.*行人.*OSNet.*外观特征.*全局 ID/);
   assert.match(panel, /rk3588-dual-960\.webp[^>]*alt="[^"]*行人"/);
-  assert.match(panel, /查看项目[\s\S]*单路回放基准[\s\S]*有效检测速率/);
+  assert.match(panel, /查看专题[\s\S]*双路检测合计[\s\S]*双路同源 MJPEG 回放/);
 });
 
-test('homepage RK metrics and provenance come from the shared benchmark', () => {
-  const changed = structuredClone(rk);
-  const hybrid = changed.benchmarks.find(run => run.id === 'hybrid');
-  hybrid.fps = 27.23;
-  hybrid.modelMib = 13.45;
-  changed.replay.date = '2026-10-20';
-  const html = homepagePage(home, changed, render).data.content;
-  assert.match(html, /27\.23/);
-  assert.match(html, /13\.45/);
-  assert.match(html, /2026-10-20/);
-  assert.ok(html.includes(changed.sources.deployment));
-  assert.match(html, /单路交通 JPEG 回放 10 分钟/);
-  assert.match(html, /约 30 FPS 输入限制/);
-  assert.equal((html.match(/class="showcase-metrics"/g) || []).length, 1);
-  assert.equal((html.match(/class="showcase-test-note"/g) || []).length, 1);
+test('both flagship panels share measurements and immutable sources, other projects use implementation details', () => {
+  const changed = structuredClone(data);
+  const rk = changed.measurements.rk3588;
+  const rag = changed.measurements.rag;
+  rk.schedule['共享 · OSNet 开'].detection_fps = 51.47;
+  rag.rankings.lora['Recall@1'] = 0.9;
+  const output = homepagePage(changed, render).data.content;
+  assert.match(output, /51\.47 <small>FPS/);
+  assert.ok(output.includes((Math.round(0.9 * rag.queries) / rag.queries * 100).toFixed(2) + '%'));
+  for (const [id, key] of [['rk3588', 'pipeline'], ['rag', 'training']]) {
+    assert.ok(output.includes('/blob/' + changed.measurements[id].revision + '/' + changed[id].sources[key]));
+  }
+  assert.equal((output.match(/class="project-numbers"/g) || []).length, 2);
+  assert.equal((output.match(/class="experiment-note"/g) || []).length, 2);
+  assert.equal((output.match(/class="showcase-tags"/g) || []).length, 3);
+  assert.equal((output.match(/fetchpriority="high"/g) || []).length, 1);
+  assert.doesNotMatch(output, /\/ChutianDuan\/Repo\b|单路回放基准|查看详情/);
 });

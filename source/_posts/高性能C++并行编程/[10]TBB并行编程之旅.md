@@ -398,7 +398,7 @@ oneTBB 适合：
 ## 参考资料
 
 - [oneTBB 官方 `parallel_for` 指南](https://uxlfoundation.github.io/oneTBB/main/tbb_userguide/parallel_for_os.html)
-- [oneTBB 官方 `parallel_reduce` 规范](https://uxlfoundation.github.io/oneTBB/main/specification/source/algorithms/functions/parallel_reduce_func.html)
-- [oneTBB 官方 `task_arena` 规范](https://uxlfoundation.github.io/oneTBB/main/specification/source/task_scheduler/task_arena/task_arena_cls.html)
-- [oneTBB 官方 `parallel_pipeline` 规范](https://uxlfoundation.github.io/oneTBB/main/specification/source/algorithms/functions/parallel_pipeline_func.html)
+- [oneTBB 官方 `parallel_reduce` 规范](https://uxlfoundation.github.io/oneTBB/main/reference/source/algorithms/functions/parallel_reduce_func.html)
+- [oneTBB 官方 `task_arena` 规范](https://uxlfoundation.github.io/oneTBB/main/reference/source/task_scheduler/task_arena/task_arena_cls.html)
+- [oneTBB 官方 `parallel_pipeline` 规范](https://uxlfoundation.github.io/oneTBB/main/reference/source/algorithms/functions/parallel_pipeline_func.html)
 - [oneTBB 官方仓库](https://github.com/uxlfoundation/oneTBB)

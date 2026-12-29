@@ -1,0 +1,24 @@
+<div class="ranking-panel" data-switch>
+  <div class="section-toolbar">
+    <h2>检索效果</h2>
+    <select data-select aria-label="检索对比指标" hidden>
+      <% rankings.forEach(metric => { %><option value="<%= metric.key %>"><%= metric.label %></option><% }); %>
+    </select>
+  </div>
+  <div aria-live="polite">
+    <% rankings.forEach((metric, i) => { %>
+    <div data-view="<%= metric.key %>"<% if (i) { %> hidden<% } %>>
+      <p class="metric-gain"><span><%= metric.label %> 提升</span><strong><%= metric.gain %></strong><%= metric.gain === '未测试' ? '' : metric.unit %></p>
+      <div class="rank-chart">
+        <% ['基座模型', '第一阶段', '第二阶段'].forEach((label, index) => { %>
+        <div class="rank-row"><span><%= label %></span><div><% if (metric.values[index] != null) { %><i style="width:<%= fixed(metric.values[index] * 100, 4) %>%"></i><% } %></div><strong><%= metric.display[index] %></strong></div>
+        <% }); %>
+        <div class="rank-scale" aria-hidden="true">
+          <% [0, 0.25, 0.5, 0.75, 1].forEach(tick => { %><span><%= metric.unit ? tick * 100 + '%' : tick %></span><% }); %>
+        </div>
+      </div>
+    </div>
+    <% }); %>
+  </div>
+  <p class="experiment-note"><%= highlights.rag.condition %> <a href="<%= rag.sources.training %>">实验记录<%- include('icon', {icon: 'external'}) %></a></p>
+</div>

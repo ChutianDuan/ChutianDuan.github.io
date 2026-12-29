@@ -1,0 +1,71 @@
+<section class="case-section" id="rag-deployment">
+  <%- include('heading', { section: 'rag-deployment', title: '从 C++ 网关到推理服务' }) %>
+  <div class="case-split deployment">
+    <div>
+      <p class="section-lead">浏览器只访问公开接口。交互请求和耗时长的入库任务分开执行，模型服务可以独立启停和测量。</p>
+      <p>准备好 MySQL、Redis、模型端点和数据库表后，构建带数据库支持的 Drogon 网关。启动工作台与后端，检查 <code>/health</code>，再上传一份短文档，跟到子任务完成，用带引用的回答验收整条链路。</p>
+      <p class="experiment-note"><a href="<%= rag.sources.guide %>">本地启动</a> · <a href="<%= rag.sources.gateway %>">网关与限流</a> · <a href="<%= rag.sources.deployment %>">模型部署</a></p>
+    </div>
+    <dl class="service-stack">
+      <div><dt>Drogon / C++</dt><dd>公开 /v1 路径白名单，鉴权、Redis 限流与流式转发</dd></div>
+      <div><dt>FastAPI</dt><dd>内部 /internal 接口，检索、Agent 编排与会话持久化</dd></div>
+      <div><dt>Redis / Celery</dt><dd>任务队列与后台 Worker，解析、向量化、记忆更新</dd></div>
+      <div><dt>MySQL / LanceDB</dt><dd>文档、切片、消息和引用，与对应的稠密向量</dd></div>
+      <div><dt>vLLM / API</dt><dd>本地或远端兼容接口，生成答案与工具请求</dd></div>
+    </dl>
+  </div>
+  <% const four = rag.concurrency.find(r => r.clients === 4); const eight = rag.concurrency.find(r => r.clients === 8); %>
+  <div class="case-split case-subsection" id="rag-throughput">
+    <div>
+      <h3>并发翻倍，用户要多等多久？</h3>
+      <% if (four?.throughput > 0 && [eight?.throughput, four.ttft, eight.ttft].every(Number.isFinite)) { %>
+      <p>双卡 27B 服务从 4 并发升到 8 并发，总吞吐提高 <strong><%= fixed((eight.throughput / four.throughput - 1) * 100, 1) %>%</strong>，但首个 token 的 P95 等待由 <%= fixed(four.ttft) %> 秒增到 <strong><%= fixed(eight.ttft) %> 秒</strong>。如果希望用户在 5 秒内看到第一个 token，我会先复测 4 并发，给检索和网关传输留出时间。</p>
+      <% } %>
+      <p class="experiment-note">vLLM 0.28.0，2 × RTX 3090 24 GiB，张量并行度 2，eager。每档 20 个请求，每个实际输入 1,031、输出 256 token。<a href="<%= rag.sources.evaluation %>">性能矩阵</a></p>
+    </div>
+    <%- include('table', {
+      caption: 'Qwen3.5-27B-FP8 · 双卡并发扫描',
+      columns: ['并发', '输出 token/s', '首 token P95 / s'],
+      rows: rag.concurrency.map(r => [r.clients, fixed(r.throughput), fixed(r.ttft)])
+    }) %>
+  </div>
+  <div class="case-split case-subsection">
+    <%- include('figure', { kind: rag.id, item: rag.figures.inference }) %>
+    <div>
+      <h3>单卡启动后，先跑一组短请求</h3>
+      <p>工作台导入 7B 服务的四组短测报告，按输入长度和并发数查看吞吐，确认每个请求都能收到完整输出。</p>
+      <%- include('table', {
+        caption: 'Qwen2.5-7B-Instruct · 单卡启动短测',
+        columns: ['输入 token', '并发', '输出 token/s', '首 token P50 / ms'],
+        rows: rag.shortRuns.map(([input, c, tps, ttft]) => [input, c, fixed(tps), ttft])
+      }) %>
+      <p class="experiment-note">vLLM 0.28.0，单张 RTX 3090。预热 1 次，每档 2 个请求，每个输出 16 token。输入、采样量和分位数与双卡实验不同。<a href="<%= rag.sources.guide %>">短测记录</a></p>
+    </div>
+  </div>
+  <%
+    const routes = [rag.routing.baseline, rag.routing.adapter];
+    const count = row => row.small + row.large;
+    const large = routes.map(r => r.matrix.large);
+    const total = count(large[1]) + count(routes[1].matrix.small);
+  %>
+  <div class="case-split case-subsection" id="rag-routing">
+    <div>
+      <h3>误分归零，为什么没省下调用？</h3>
+      <p>在另一次实验里，我让一个 0.5B 模型判断哪些请求可以交给小模型。基座把 <%= count(large[0]) %> 条需要大模型的请求中的 <%= large[0].small %> 条分给了小模型。只训练两步的 LoRA 把这类误分降到了 <%= large[1].small %> 条。</p>
+      <p>再看另一类请求。适配器把 <%= total %> 条请求全部交给了大模型，分流率为零。它自身的推理也更慢。只看误分率，会把这种全选大模型的策略当成进步。</p>
+      <p class="experiment-note">单张 RTX 3090，两类暂定标签各 30 条。仅验证训练链路。表中延迟只计路由模型，和 Agent 选择检索工具的流程分开。<a href="<%= rag.sources.router %>">混淆矩阵与限制</a></p>
+    </div>
+    <%- include('table', {
+      caption: 'Qwen2.5-0.5B-Instruct · 同一批路由请求',
+      columns: ['指标', '基座', '两步 LoRA'],
+      rows: [
+        ['大模型需求误分', ...large.map(row => row.small + ' / ' + count(row))],
+        ['小模型需求分对', ...routes.map(r => r.matrix.small.small + ' / ' + count(r.matrix.small))],
+        ['分给小模型', ...routes.map(r => percent(r.smallRate))],
+        ['Macro-F1', ...routes.map(r => fixed(r.macroF1, 4))],
+        ['回退次数', ...routes.map(r => r.fallbacks)],
+        ['模型 P50 / ms', ...routes.map(r => fixed(r.p50))]
+      ]
+    }) %>
+  </div>
+</section>
