@@ -45,7 +45,7 @@
 
 ### C++ 权威服务器专题
 
-- **Fighting Netcode** 保留首页第四位、总览旧锚点和「实时竞技游戏开发」六篇原链接。使用仓库架构图开篇，SDL 实际画面放到校正讲解，注明输入方式与渲染环境。核对文章时区分在线会话、离线录像和旧教学代码。保留可运行示例，改过的程序按文中编译选项核对输出。
+- **Fighting Netcode** 在 Model Lab 之后独立展示，保留总览旧锚点和「实时竞技游戏开发」六篇原链接。使用仓库架构图开篇，SDL 实际画面放到校正讲解，注明输入方式与渲染环境。核对文章时区分在线会话、离线录像和旧教学代码。保留可运行示例，改过的程序按文中编译选项核对输出。
 - 分开记录同进程 UDP 整轮、Reactor 推进与发送、独立服务端和虚拟网络。区分工作耗时与含等待的完成耗时、客户端订阅与服务端落盘、位置误差与完整状态分叉。报告的代码版本与收录资料的版本分别标明，独立复测另列，不能把已测房间数写成容量上限。
 
 ## 界面与阅读
@@ -60,9 +60,10 @@
 
 ### 首页和项目
 
-- `/` 默认 VisionTrack，手动切换 Model Lab、网络服务、游戏同步和图像测量。只保留导航、主展示区和底部切换带。隐藏页脚，不自动轮播或持久化选择。卡片只切换，主入口跳转。保留左右按钮、键盘和拖动吸附，切换约 `300ms`。
+- 首页与项目总览按 `source/_data/homepage.yml` 顺序展示 RK3588 VisionTrack、Model Lab（RAG）、Fighting Netcode、Libevent Chat Server、ScrewMetrology。前三个独立专题按此顺序连续展示，专题页底依次跳转，最后回到 VisionTrack。「其他工程项目」从 Chat Server 开始。
+- `/` 默认 VisionTrack。只保留导航、主展示区和底部切换带。隐藏页脚，不自动轮播或持久化选择。卡片只切换，主入口跳转。保留左右按钮、键盘和拖动吸附，切换约 `300ms`。
 - 大于 `1020px` 使用文案与封面双栏，更窄时依次展示文案、封面、操作与指标、切换带。以 `100svh` 和自然布局实现一屏。短屏、横屏或字号放大时允许纵向滚动，不裁切。首页两入口保持并排，`720px` 及以下详情页按钮纵排，项目、关于和链接网格改为单栏。
-- `/projects/` 保留 `#yolo-tracking-service`、`#rag-agent-platform`、`#libevent-chat-server`、`#fighting-authoritative-server`、`#screw-metrology` 等旧锚点。两个核心专题固定为 `/projects/rk3588/`、`/projects/rag/`，权威服务器专题位于 `/projects/fighting/`。
+- `/projects/` 保留 `#yolo-tracking-service`、`#rag-agent-platform`、`#fighting-authoritative-server`、`#libevent-chat-server`、`#screw-metrology` 等旧锚点。两个核心专题固定为 `/projects/rk3588/`、`/projects/rag/`，权威服务器专题位于 `/projects/fighting/`。
 - 核心正文和完整实验表格直接展示，不用折叠、展开更多或限高截断。精度及评测表切换只高亮。允许切换图表和调度视图。回放由读者启动，可暂停、单步与重置。禁用 JS 后保留项目链接、架构图、曲线、对照表、案例及引文，隐藏失效控件。
 
 ### 文章与知识地图

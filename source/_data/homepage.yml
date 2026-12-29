@@ -1,11 +1,12 @@
 title: 视觉部署与 C++ 系统实践
-description: 无名的工程笔记，记录 RK3588 双摄跟踪、检索模型微调、Agent 问答与 C++ 网络服务的实现和验证。
+description: 无名的工程笔记，记录 RK3588 双摄跟踪、RAG 检索与问答、C++ 权威对战服务器和网络服务的实现与验证。
 projects:
   - id: rk3588
     anchor: yolo-tracking-service
     cover: rk3588-dual
     coverAlt: RK3588 开发板与两个摄像头视角下的同一位行人
     name: RK3588 VisionTrack
+    shortName: VisionTrack
     slogan:
       - 双摄像头，
       - 跨镜跟踪同一目标。
@@ -24,6 +25,16 @@ projects:
     intro: 用两阶段 LoRA 改善文档排序，再回到问答工作台，沿着 Agent 的检索记录核对答案和原文。
     href: /projects/rag/
     source: https://github.com/ChutianDuan/agentic-rag-workbench
+  - id: fighting
+    anchor: fighting-authoritative-server
+    name: Fighting Netcode
+    shortName: Fighting
+    slogan:
+      - 按键立即响应，
+      - 对局由服务器裁定。
+    intro: C++ 权威服务器按 60 Hz 推进双人对战。客户端先预测，收到快照后核对同一帧，按需回滚重放。
+    href: /projects/fighting/
+    source: https://github.com/ChutianDuan/Fighting
   - id: chat
     anchor: libevent-chat-server
     name: Libevent Chat Server
@@ -41,15 +52,6 @@ projects:
     notes:
       - Acceptor 通过 UNIX socketpair 分发连接。每个 Worker 独立运行 event_base，按换行符切分 JSON，处理昵称、房间消息与私信。
       - 房间广播先在锁内取得接收者列表，再释放锁逐个发送。慢连接各自排队，队列满时丢弃新消息。
-  - id: fighting
-    anchor: fighting-authoritative-server
-    name: Fighting Netcode
-    slogan:
-      - 按键立即响应，
-      - 对局由服务器裁定。
-    intro: C++ 权威服务器按 60 Hz 推进双人对战。客户端先预测，收到快照后核对同一帧，按需回滚重放。
-    href: /projects/fighting/
-    source: https://github.com/ChutianDuan/Fighting
   - id: screw
     anchor: screw-metrology
     name: ScrewMetrology

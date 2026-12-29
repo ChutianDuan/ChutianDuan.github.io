@@ -1082,10 +1082,6 @@ html:has(.image-dialog[open]) { overflow: hidden; }
 .image-viewport img { display: block; flex: none; height: auto; margin: auto; max-width: none; }
 
 /* Fighting's frame columns are discrete ticks. Only the benchmark bars encode magnitudes. */
-.project-netcode { grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr); }
-.project-netcode h3 a { color: var(--ink); }
-.project-netcode .case-diagram { max-width: 100%; }
-.projects-page .project-netcode .case-diagram > a { border: 1px solid var(--line); padding: 0; }
 .netcode-case .case-hero h1 { font-size: clamp(2.8rem, 4.25vw, 3.7rem); }
 .netcode-trace { gap: 28px var(--column-gap); grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); margin-top: 28px; }
 .frame-analysis .project-numbers { margin-block: 20px; }
@@ -1193,6 +1189,13 @@ html:has(.image-dialog[open]) { overflow: hidden; }
   .plot-field { margin-left: 48px; }
   .chapter-links { gap: 0 22px; justify-content: start; }
   .step-controls button { padding-inline: 9px; }
+}
+
+@media (min-width: 768px) and (max-width: 1020px) {
+  .chapter-links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  /* VisionTrack has a ninth link for the calibration tool. */
+  .chapter-links:has(> :nth-child(9):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .chapter-links a { border-bottom: 1px solid var(--line); justify-content: space-between; }
 }
 
 @media (max-width: 900px) {

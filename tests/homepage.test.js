@@ -22,6 +22,19 @@ test('homepage is one NexT page with a single heading and no article TOC', () =>
   assert.equal((output.data.content.match(/src="\/assets\/portfolio\/homepage\.js(?:\?[^\"]+)?"/g) || []).length, 1);
 });
 
+test('panels, tabs and script-free links follow the same numbered project order', () => {
+  const html = page().data.content;
+  const order = ['rk3588', 'rag', 'fighting', 'chat', 'screw'];
+  const numbered = order.map((id, i) => [id, '0' + (i + 1)]);
+  assert.deepEqual(home.projects.map(item => item.id), order);
+  const pairs = pattern => [...html.matchAll(pattern)].map(match => match.slice(1));
+  assert.deepEqual(pairs(/id="showcase-panel-([^"]+)"[^>]*>[\s\S]*?class="showcase-index">(\d+) \/ 05</g), numbered);
+  assert.deepEqual(pairs(/id="showcase-tab-([^"]+)"[^>]*>\s*<span class="showcase-tab-index">(\d+)</g), numbered);
+  const links = html.match(/<noscript>([\s\S]+?)<\/noscript>/)[1];
+  assert.deepEqual([...links.matchAll(/href="([^"]+)"/g)].map(match => match[1]),
+    home.projects.map(item => item.href || '/projects/#' + item.anchor));
+});
+
 test('five projects keep their exact slogans, anchors, sources and tab-panel relationships', () => {
   const html = page().data.content;
   assert.equal(home.projects.length, 5);

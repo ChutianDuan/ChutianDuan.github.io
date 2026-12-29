@@ -30,10 +30,38 @@ test('directory and all three studies are unique NexT pages, with no article sid
   }
 });
 
-test('five stable project anchors and all deep links remain available without JavaScript', () => {
-  for (const id of ['yolo-tracking-service', 'rag-agent-platform', 'libevent-chat-server', 'fighting-authoritative-server', 'screw-metrology']) {
-    assert.ok(index.includes(`id="${id}"`), id);
+test('three studies precede the other projects and the footer cycles through the catalog', () => {
+  const anchors = ['yolo-tracking-service', 'rag-agent-platform', 'fighting-authoritative-server', 'libevent-chat-server', 'screw-metrology'];
+  const rows = [...index.matchAll(/<article\b[^>]* id="([^"]+)"[^>]*>[\s\S]*?class="project-count">(\d+)</g)];
+  assert.deepEqual(rows.map(match => match.slice(1)), anchors.map((id, i) => [id, '0' + (i + 1)]));
+  const other = index.split('id="other-projects"')[1];
+  assert.ok(other.includes('id="libevent-chat-server"') && !other.includes('id="fighting-authoritative-server"'));
+
+  function checkOrder(input) {
+    const [directory, ...studies] = pages(input).map(page => page.data.content);
+    const ordered = input.homepage.projects.filter(item => item.href);
+    const nav = directory.match(/<nav aria-label="跳转到项目">([\s\S]+?)<\/nav>/)[1];
+    assert.deepEqual([...nav.matchAll(/href="#([^"]+)"/g)].map(match => match[1]),
+      [...ordered.map(item => item.anchor), 'other-projects']);
+    assert.deepEqual([...directory.matchAll(/<article class="project-feature" id="([^"]+)"/g)].map(match => match[1]),
+      ordered.map(item => item.anchor));
+    for (const [i, study] of studies.entries()) {
+      const footer = study.match(/<nav class="case-footer"[^>]*>([\s\S]+?)<\/nav>/)[1];
+      const next = ordered[(i + 1) % ordered.length];
+      assert.ok(study.includes('id="' + ordered[i].id + '-diagram"'));
+      const target = next.id + '-project';
+      assert.ok(footer.includes('href="' + next.href + '#' + target + '">' + next.name));
+      assert.ok(studies[(i + 1) % studies.length].includes('id="' + target + '"'));
+    }
   }
+  checkOrder(data);
+  const changed = structuredClone(data);
+  const projects = changed.homepage.projects;
+  [projects[1], projects[2]] = [projects[2], projects[1]];
+  checkOrder(changed);
+});
+
+test('five stable project anchors and all deep links remain available without JavaScript', () => {
   for (const evidence of ['socketpair', '背压', '回滚', '亚像素', 'CSV', 'Chronos Workspace']) assert.ok(index.includes(evidence), evidence);
   for (const [key, html] of [['rk3588', vision], ['rag', lab], ['fighting', game]]) {
     for (const [anchor] of data[key].sections) {
@@ -48,8 +76,7 @@ test('five stable project anchors and all deep links remain available without Ja
     assert.ok(html.includes('href="#' + key + '-diagram"'));
   }
   assert.match(vision, /id="rk-tools"[\s\S]*href="\/tools\/camera-calibration\.html" download/);
-  assert.match(lab, /href="\/projects\/rk3588\/"/);
-  assert.match(vision, /href="\/projects\/rag\/"/);
+  assert.ok(index.includes('href="/projects/fighting/#fighting-diagram"'));
 });
 
 test('older VisionTrack bookmarks reach their chapter links and the corresponding case content', () => {
@@ -77,8 +104,8 @@ test('older VisionTrack bookmarks reach their chapter links and the correspondin
 test('project previews use the original diagrams with contextual screenshots inside the studies', () => {
   assert.doesNotMatch(index, /\/workbench\//);
   const features = [...index.matchAll(/<article class="project-feature"[^>]*>([\s\S]*?)<\/article>/g)];
-  assert.equal(features.length, 2);
-  for (const [i, key] of ['rk3588', 'rag'].entries()) {
+  assert.equal(features.length, 3);
+  for (const [i, key] of ['rk3588', 'rag', 'fighting'].entries()) {
     const feature = features[i][1];
     const { path, preview } = data[key].diagram;
     assert.ok(feature.includes('href="' + path + '.png" data-zoom'));

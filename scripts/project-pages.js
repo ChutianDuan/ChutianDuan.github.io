@@ -5,12 +5,18 @@ const { portfolio } = require('../lib/portfolio');
 
 function projectPages(data, render) {
   const context = portfolio(data);
-  const { rk, rag, fighting } = context;
+  const { projects, rk, rag, fighting } = context;
+  const byId = new Map([
+    [rk.id, { ...rk, template: 'detail' }],
+    [rag.id, { ...rag, template: 'rag' }],
+    [fighting.id, { ...fighting, template: 'fighting' }]
+  ]);
+  // Follow the homepage catalog for both the directory and the next-study links.
+  const studies = projects.map(item => byId.get(item.id)).filter(Boolean);
+  const others = projects.filter(item => !byId.has(item.id));
   return [
     { href: '/projects/', name: '项目', summary: context.home.description, template: 'index' },
-    { ...rk, template: 'detail' },
-    { ...rag, template: 'rag' },
-    { ...fighting, template: 'fighting' }
+    ...studies
   ].map(project => ({
     path: project.href.slice(1) + 'index.html',
     layout: ['page'],
@@ -24,7 +30,7 @@ function projectPages(data, render) {
       toc: { enable: false },
       comments: false,
       content: render({ path: path.join(__dirname, '../templates/projects', project.template + '.ejs') },
-        { ...context, project })
+        { ...context, studies, others, project })
     }
   }));
 }

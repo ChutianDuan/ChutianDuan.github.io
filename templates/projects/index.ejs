@@ -2,17 +2,20 @@
   <header class="portfolio-section-heading projects-page-heading">
     <div>
       <h1>项目</h1>
-      <p>记录板端视觉、检索模型与 C++ 网络服务的实现、测量和取舍。</p>
+      <p>记录板端视觉、检索模型与 C++ 权威服务器的实现、测量和取舍。</p>
     </div>
     <nav aria-label="跳转到项目">
-      <a href="#<%= rk.anchor %>">VisionTrack</a><a href="#<%= rag.anchor %>">Model Lab</a><a href="#<%= fighting.anchor %>">Fighting</a><a href="#other-projects">其他项目</a>
+      <% studies.forEach(item => { %>
+      <a href="#<%= item.anchor %>"><%= item.shortName || item.name %></a>
+      <% }); %>
+      <a href="#other-projects">其他项目</a>
     </nav>
   </header>
-  <% [rk, rag].forEach((item, index) => { %>
+  <% studies.forEach((item, index) => { const prefix = item.id === rk.id ? 'rk' : item.id; %>
   <article class="project-feature" id="<%= item.anchor %>">
-    <div id="<%= item.id === rk.id ? 'rk-overview' : 'rag-overview' %>">
-      <span class="project-count">0<%= index + 1 %></span>
-      <h2 id="<%= item.id === rk.id ? 'rk' : 'rag' %>-project-title"><a href="<%= item.href %>"><%= item.name %></a></h2>
+    <div id="<%= prefix %>-overview">
+      <span class="project-count"><%= item.displayNumber %></span>
+      <h2 id="<%= prefix %>-project-title"><a href="<%= item.href %>"><%= item.name %></a></h2>
       <p class="case-lead"><%= item.intro %></p>
     </div>
     <%- include('diagram', { project: item, directory: true, eager: index === 0 }) %>
