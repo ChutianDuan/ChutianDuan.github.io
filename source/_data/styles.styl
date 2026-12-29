@@ -478,6 +478,26 @@ html:has(.home-showcase) .post-body {
   padding-right: 14px;
 }
 
+.main-inner.post .post-body img[width][height] {
+  max-width: 100%;
+  height: auto;
+}
+
+.main-inner.post .post-body a[data-zoom] {
+  border: 0;
+  cursor: zoom-in;
+  display: block;
+}
+
+// NexT's default zoom for ordinary article images also needs to clear the sticky TOC.
+.medium-zoom-overlay {
+  z-index: 1100;
+}
+
+.medium-zoom-image--opened {
+  z-index: 1101;
+}
+
 .post-body div.mermaid {
   border-block: 1px solid var(--line);
   overflow-x: auto;
@@ -543,12 +563,34 @@ html:has(.home-showcase) .post-body {
 }
 
 .engineering-mobile-toc summary {
+  align-items: center;
   color: var(--ink);
   cursor: pointer;
+  display: flex;
   font-size: 0.9rem;
   font-weight: 650;
+  gap: 10px;
+  list-style: none;
   min-height: 48px;
   padding: 12px 0;
+}
+
+.engineering-mobile-toc summary::-webkit-details-marker {
+  display: none;
+}
+
+.engineering-mobile-toc summary::before {
+  border-bottom: 1.5px solid var(--blue);
+  border-right: 1.5px solid var(--blue);
+  content: '';
+  flex: 0 0 8px;
+  height: 8px;
+  margin: 0 3px;
+  transform: rotate(-45deg);
+}
+
+.engineering-mobile-toc[open] summary::before {
+  transform: rotate(45deg);
 }
 
 .engineering-mobile-toc nav {
@@ -1245,6 +1287,14 @@ body:has(.main-inner.page) .sidebar-toggle {
   color: var(--blue);
 }
 
+.article-index-series .article-practice-jump {
+  align-items: center;
+  color: var(--blue);
+  display: inline-flex;
+  font-size: .88rem;
+  min-height: 44px;
+}
+
 .article-index-series .article-index-chapter {
   border-bottom: 1px solid var(--line);
   color: var(--blue);
@@ -1315,6 +1365,7 @@ body:has(.main-inner.page) .sidebar-toggle {
   font-weight: 650;
   line-height: 1.6;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .article-index-row svg {

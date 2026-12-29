@@ -68,11 +68,11 @@ test('duplicate orders are stable and dates never change the series sequence', (
   assert.deepEqual(sequence(items.toReversed().map(post => ({ ...post, date: '2040-01-01' }))), sequence(items));
 });
 
-test('catalog contains 113 main-topic posts, 27 board notes and two archive-only posts', () => {
-  assert.equal(posts.length, 142);
-  assert.equal(new Set(posts.map(post => post.path)).size, 142);
-  assert.equal(catalog.ordered.length, 140);
-  assert.equal(catalog.ordered.filter(post => post.series !== 'RK3588').length, 113);
+test('catalog includes the full topic series and keeps two archive-only posts out of the index', () => {
+  assert.equal(catalog.groups.get('AI模型开发').length, 28);
+  assert.equal(new Set(posts.map(post => post.path)).size, posts.length);
+  assert.equal(catalog.ordered.length, posts.length - 2);
+  assert.equal(catalog.ordered.filter(post => post.series !== 'RK3588').length, 119);
   assert.ok(catalog.ordered.every(post => Number.isFinite(post.series_order)));
   const engineering = catalog.groups.get('Liunx & c++工程化');
   assert.deepEqual(engineering.slice(0, 6).map(post => post.series_order), [1, 2, 2.5, 2.6, 2.7, 3]);
@@ -86,11 +86,11 @@ test('RK3588 chapters have stable links, a separate series and a working return 
   assert.equal(board[0].path, 'notes/rk3588/');
   const [map, index] = generators.get('engineering-notebook')({ data, posts: { toArray: () => posts } })
     .map(page => page.data.content);
-  assert.match(map, /7 个主专题 · 113 篇工程笔记/);
-  assert.match(map, /全站 142 篇笔记/);
+  assert.ok(map.includes(`7 个主专题 · ${catalog.ordered.length - board.length} 篇工程笔记`));
+  assert.ok(map.includes(`全站 ${posts.length} 篇笔记`));
   assert.match(map, /href="\/notes\/rk3588\/"/);
-  assert.equal((index.match(/class="article-index-row"/g) || []).length, 140);
-  assert.equal((index.match(/class="article-index-chapter"/g) || []).length, 6);
+  assert.equal((index.match(/class="article-index-row"/g) || []).length, catalog.ordered.length);
+  assert.equal((index.match(/class="article-index-chapter" id="rk3588-/g) || []).length, 6);
   for (let i = 1; i <= 6; i++) {
     assert.ok(map.includes(`href="/articles/#rk3588-0${i}"`));
     assert.ok(index.includes(`id="rk3588-0${i}"`));
@@ -98,6 +98,40 @@ test('RK3588 chapters have stable links, a separate series and a working return 
   for (const post of board) {
     assert.ok(index.includes(`href="/${post.path}"`));
     assert.match(notebook.seriesNavigation(post, catalog), /href="\/articles\/#rk3588"/);
+  }
+});
+
+test('Model Lab reading path, series and case links resolve to the same published notes', () => {
+  const [map, index] = generators.get('engineering-notebook')({ data, posts: { toArray: () => posts } })
+    .map(page => page.data.content);
+  assert.match(index, /href="#rag-practice"/);
+  assert.match(index, /id="rag-practice">Model Lab · RAG 工程实践/);
+  const keys = ['rag', 'acceptance', 'retrieval', 'agent', 'streams', 'router', 'generation', 'serving'];
+  const practice = catalog.groups.get('AI模型开发').slice(-keys.length);
+  const pages = index.split('id="rag-practice"')[1];
+  keys.forEach((key, i) => {
+    const post = catalog.references.get(key);
+    assert.equal(practice[i], post);
+    assert.equal(notebook.displayOrder(post), String(i + 21));
+    assert.ok(pages.includes('href="/' + post.path + '"'));
+    assert.ok(Object.values(data.rag.sources).includes('/' + post.path));
+  });
+  for (const [, key] of notebook.LEARNING_PATHS['ai-model']) {
+    assert.ok(map.includes('href="/' + catalog.references.get(key).path + '"'));
+  }
+});
+
+test('article and navigation arrows remain small unfilled strokes without the stylesheet', () => {
+  const examples = generators.get('engineering-notebook')({ data, posts: { toArray: () => posts } })
+    .map(page => page.data.content);
+  examples.push(notebook.seriesNavigation(catalog.references.get('agent'), catalog));
+  for (const html of examples) {
+    const icons = html.match(/<svg [^>]+>/g) || [];
+    assert.ok(icons.length > 1);
+    for (const icon of icons) {
+      assert.match(icon, /width="24" height="20"/);
+      assert.match(icon, /fill="none" stroke="currentColor"/);
+    }
   }
 });
 
@@ -217,6 +251,25 @@ test('normalizes only doubled note URLs in search XML and leaves unrelated resou
     await generate.call({ config: { search: { path } }, route });
   }
   assert.deepEqual(writes, [['search.xml', before.replace('//notes/', '/notes/').replace('&#x2F;', '/')]]);
+});
+
+test('article project and architecture links work on previews without changing examples or other hosts', () => {
+  const render = filters.get('after_post_render');
+  const site = 'https://example.org';
+  const fixed = '<code>href="https://example.org/projects/"</code><a href="https://x.example.org/assets/p.png">图</a>';
+  const sample = root => '<a href="' + root + '/projects/rag/#rag-diagram">项目</a>' +
+    '<a href="' + root + '/assets/plot.png" data-zoom><img src="' + root + '/assets/plot.webp"></a>' + fixed;
+  const post = { source: '_posts/notes/file.md', content: sample(site) };
+  const context = { config: { url: site + '/' } };
+  render.call(context, post);
+  assert.equal(post.content, sample(''));
+  const hasPlots = helpers.get('engineering_has_plots');
+  assert.equal(hasPlots.call({ is_post: () => true }, post), true);
+  assert.equal(hasPlots.call({ is_post: () => false }, post), false);
+  assert.equal(hasPlots.call({ is_post: () => true }, { content: '<img src="other.jpg">' }), false);
+  const page = { source: 'projects/index.md', content: sample(site) };
+  render.call(context, page);
+  assert.equal(page.content, sample(site));
 });
 
 test('old RAG citations keep their historical revision and path when the repository is renamed', () => {

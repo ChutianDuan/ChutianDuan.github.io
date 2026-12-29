@@ -15,7 +15,7 @@
     <% } %>
   </div>
   <% if (project.id === rk.id) { %>
-  <%- include('figure', { kind: rk.id, item: rk.figures.overview, eager: true }) %>
+  <%- include('diagram', { eager: true }) %>
   <% } else { %>
   <%- include('rankings') %>
   <% } %>

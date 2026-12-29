@@ -1,6 +1,5 @@
 <section class="case-section" id="rk-cross-camera">
   <%- include('heading', { section: 'rk-cross-camera', title: '从两条局部轨迹到一个全局 ID' }) %>
-  <%- include('diagram') %>
   <div class="case-split" id="rk-association">
     <div>
       <p class="section-lead">画面 A 里有一条 L1，画面 B 里也有一条 L1。两个编号由各自的跟踪器分配，怎样判断它们指向同一人？</p>
@@ -11,7 +10,7 @@
       </ol>
       <p class="experiment-note"><a href="<%= rk.sources.tracking %>">外观与分配实现</a> · <a href="<%= rk.sources.architecture %>">轨迹、候选与事件</a></p>
     </div>
-    <%- include('figure', { kind: rk.id, item: rk.figures.hero }) %>
+    <%- include('figure', { kind: rk.id, item: rk.figures.overview }) %>
   </div>
   <div class="case-subsection">
     <h3>回查一次交接</h3>

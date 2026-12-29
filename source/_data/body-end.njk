@@ -1,3 +1,6 @@
 {% if url_for is defined %}
 <script src="{{ url_for('/assets/portfolio/site.js') }}" defer></script>
 {% endif %}
+{% if engineering_has_plots is defined and engineering_has_plots(page) %}
+{{ engineering_image_tools() | safe }}
+{% endif %}

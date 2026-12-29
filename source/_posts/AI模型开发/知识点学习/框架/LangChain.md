@@ -1,7 +1,7 @@
 ---
 title: "LangChain 链能回答问题，为什么引用却经常对不上？"
 date: 2026-07-13 18:59:28
-updated: 2026-07-13 18:59:28
+updated: 2026-12-29 10:54:24
 categories:
   - "学习"
   - "AI 模型开发"
@@ -11,6 +11,8 @@ permalink: /notes/ai模型开发/知识点学习/框架/langchain/
 series: "AI 模型开发"
 series_order: 16
 ---
+
+> Model Lab 的在线 Agent 使用项目自己的工具执行器。这使我能逐步核对工具权限、原始命中和最终引用，也要自己维护超时、去重与恢复。[交付手册案例](/notes/ai模型开发/rag工程实践/24-agent工具与引用/)里一次搜索返回四条来源，真正支撑结论的是手册里的两段。下面用 LangChain 做同类问题的独立练习，重点观察证据如何随调用传递。
 
 用 LangChain 搭一个 RAG demo 很快：Retriever 找文档，Prompt 填上下文，ChatModel 生成答案，OutputParser 输出字符串。几十行代码就能回答问题。
 

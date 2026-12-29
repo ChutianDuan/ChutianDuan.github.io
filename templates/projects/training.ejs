@@ -31,7 +31,7 @@ const last = rag.training[1];
       <% }); %>
     </div>
     <% }); %>
-    <p class="experiment-note">损失和学习率每 50 步记录一次，验证每 500 步一次。横轴到实际训练结束，曲线只画到最后一个采样点。两图分别标尺，初始读数取各自首次达到最高验证准确率的步数。<a href="<%= rag.sources.history %>">查看原始日志</a></p>
+    <p class="experiment-note">损失和学习率每 50 步记录一次，验证每 500 步一次。横轴到实际训练结束，曲线只画到最后一个采样点。两图分别标尺，初始读数取各自首次达到最高验证准确率的步数。<a href="<%= rag.sources.history %>">查看原始日志</a> · <a href="<%= rag.sources.lora %>">复算最佳步数</a></p>
   </div>
   <div class="case-split case-subsection">
     <div>

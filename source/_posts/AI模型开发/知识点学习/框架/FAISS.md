@@ -1,7 +1,7 @@
 ---
 title: "FAISS 搜得很快，为什么召回的不是正确答案？"
 date: 2026-07-13 18:52:44
-updated: 2026-07-13 18:52:44
+updated: 2026-12-29 10:54:24
 categories:
   - "学习"
   - "AI 模型开发"
@@ -11,6 +11,8 @@ permalink: /notes/ai模型开发/知识点学习/框架/faiss/
 series: "AI 模型开发"
 series_order: 7
 ---
+
+> Model Lab 目前在[单文档切片实验](/notes/ai模型开发/知识点学习/句子嵌入模型/chunk学习笔记/)中提供 FAISS 和 BM25 的离线融合，用它比较同一份文档的不同切法。在线请求走 [LanceDB 召回与 MySQL 回表](/notes/ai模型开发/rag工程实践/23-检索与重排/)。两边的距离与返回分数刻度不同，下面的 FAISS 练习适合检查向量、ID 映射和精确近邻，测出的耗时不能填到在线监控里。
 
 很多 RAG 项目第一次接入 FAISS 时，都能很快得到一组 Top-K：文档被切成 chunk，embedding 被写进索引，用户问题也能在几毫秒内返回结果。但真正上线后，问题才开始出现：
 

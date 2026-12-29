@@ -25,6 +25,16 @@ sources:
   evaluation: model_lab/docs/model_evaluation.md
   validation: model_lab/docs/validation.md
   notes: /articles/#ai-model
+  practice: /articles/#rag-practice
+  dataNote: /notes/ai模型开发/知识点学习/句子嵌入模型/数据处理与数据集评估/
+  embeddingNote: /notes/ai模型开发/知识点学习/句子嵌入模型/句子嵌入模型/
+  indexNote: /notes/ai模型开发/数据库关系/
+  rankingNote: /notes/ai模型开发/rag工程实践/23-检索与重排/
+  traceNote: /notes/ai模型开发/rag工程实践/24-agent工具与引用/
+  streamNote: /notes/ai模型开发/rag工程实践/25-网关与流式恢复/
+  routingNote: /notes/ai模型开发/rag工程实践/26-意图路由评测/
+  qualityNote: /notes/ai模型开发/rag工程实践/27-生成模型验收/
+  performanceNote: /notes/ai模型开发/rag工程实践/28-推理服务压测/
   lora: /notes/ai模型开发/知识点学习/句子嵌入模型/lora微调训练/
   chunks: /notes/ai模型开发/知识点学习/句子嵌入模型/chunk学习笔记/
   drogon: /notes/ai模型开发/知识点学习/框架/drogon/
@@ -35,11 +45,12 @@ references:
   - [training, 训练与复盘, 从弱监督三元组到逐条查询的排名变化]
   - [workbench, 知识问答工作台, 交付手册示例、执行记录和引用]
   - [validation, 联调与验收, 分层测试、环境要求与复现入口]
-  - [lora, LoRA 微调笔记, 秩、缩放和训练参数]
+  - [review, 工程复盘, 从交付手册的问题选择一条阅读路线]
+  - [lora, LoRA 训练笔记, 从损失与周期验证曲线选择检查点]
   - [chunks, 文档切片笔记, 比较切片边界与上下文]
   - [drogon, Drogon 笔记, C++ 网关的请求与回调]
-  - [review, 早期工程记录, 旧版应用结构和开发过程]
-  - [acceptance, 早期运行与验收, 旧版环境和接口核对]
+  - [acceptance, 运行与验收, 分层回归、入库任务、问答与引用回读]
+  - [practice, RAG 工程实践, 检索、工具、续传、路由、生成质量与压测]
   - [notes, AI 模型开发, 按专题查找其余笔记]
 diagram:
   path: /assets/rag/model-lab-agentic-rag
@@ -71,11 +82,11 @@ agent:
   question: 请检索《交付手册》，织云项目的验收时间、负责小组和数据备份策略分别是什么？
   trace:
     - [检索路由, 根据问题检索知识库]
-    - [knowledge_search, LanceDB 返回 4 条结果, 546 ms]
+    - [knowledge_search, 搜索工具合并返回 4 条结果, 546 ms]
     - [生成答案, 结合检索结果组织回答, '2,032 ms']
     - [接收正文, 工作台收到回答内容]
-    - [保存答案与引用, 保留消息与来源之间的关联]
-    - [传输完成, 本次请求端到端耗时, '2,765 ms']
+    - [保存答案与引用, 工作台确认消息与来源已提交]
+    - [传输完成, 本轮服务处理与持久化耗时, '2,765 ms']
   citations:
     - title: 验收安排
       answer: 2026 年 12 月 18 日，由青山组负责。

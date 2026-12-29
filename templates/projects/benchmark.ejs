@@ -44,10 +44,16 @@ const axes = [
     <p><strong>计分</strong>BDD100K MOT 训练片段 002d290d-90f2bab2，1,210 帧中 202 帧有标注，共 4,400 框。按 8 类评分，mAP 取有真值的 6 类均值。候选下限 0.001，F1 使用置信度 0.25、IoU 0.5。<a href="<%= rk.sources.validation %>">精度口径</a></p>
   </div>
   <div class="case-subsection">
-    <h3 id="rk-metric-explanation-title">双路 COCO 80 类 · 同时看覆盖率与召回率</h3>
-    <% if ([rk.dual.FP16.dense_recall, rk.dual.FP16.detection_coverage, rk.dual.FP16.recall].every(Number.isFinite)) { %>
-    <p class="case-prose">逐帧跑完时，FP16 找回了 <strong><%= percent(rk.dual.FP16.dense_recall) %></strong> 的行人。但在双路实时回放里，它只覆盖了 <%= percent(rk.dual.FP16.detection_coverage) %> 的标注时刻。漏掉的帧按空预测计分，召回率降到 <strong><%= percent(rk.dual.FP16.recall) %></strong>。</p>
-    <% } %>
+    <div class="case-split">
+      <div>
+        <h3 id="rk-metric-explanation-title">双路 COCO 80 类 · 同时看覆盖率与召回率</h3>
+        <% if ([rk.dual.FP16.dense_recall, rk.dual.FP16.detection_coverage, rk.dual.FP16.recall].every(Number.isFinite)) { %>
+        <p class="case-prose">逐帧跑完时，FP16 找回了 <strong><%= percent(rk.dual.FP16.dense_recall) %></strong> 的行人。但在双路实时回放里，它只覆盖了 <%= percent(rk.dual.FP16.detection_coverage) %> 的标注时刻。漏掉的帧按空预测计分，召回率降到 <strong><%= percent(rk.dual.FP16.recall) %></strong>。</p>
+        <% } %>
+        <p>下表用同一段素材对照两种处理节奏。单路示例展示框和轨迹的含义，双路结果按两路各自的标注时刻计分。</p>
+      </div>
+      <%- include('figure', { kind: rk.id, item: rk.figures.hero }) %>
+    </div>
     <%- include('table', {
       caption: 'COCO 640×640 · 逐帧对照与双路回放',
       columns: ['权重', '逐帧召回', '双路 FPS', 'P99 / ms', '标注帧覆盖', '双路召回', '局部 IDF1', '全局 IDF1'],

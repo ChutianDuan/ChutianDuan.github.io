@@ -1,6 +1,7 @@
 'use strict';
 
 const { text } = require('node:stream/consumers');
+const path = require('node:path');
 const { projectList } = require('../lib/portfolio');
 
 const SERIES = [
@@ -32,7 +33,7 @@ const SERIES = [
     key: 'AI模型开发',
     label: 'AI 模型开发',
     anchor: 'ai-model',
-    description: '数据处理、Embedding、模型训练与部署，以及 RAG / Agent 项目记录。'
+    description: '从弱监督数据和两阶段 LoRA 训练，到知识检索、引用回查与模型服务验收。'
   },
   {
     key: '网络服务实战',
@@ -86,7 +87,13 @@ const NOTES = {
   tolerance: 'Liunx & c++工程化/[16]OpenCV尺度公差与误差评估.md',
   data: 'AI模型开发/知识点学习/句子嵌入模型/数据处理与数据集评估.md',
   embedding: 'AI模型开发/知识点学习/句子嵌入模型/句子嵌入模型.md',
-  retrieval: 'AI模型开发/知识点学习/框架/FAISS.md',
+  lora: 'AI模型开发/知识点学习/句子嵌入模型/LoRA微调训练.md',
+  retrieval: 'AI模型开发/RAG工程实践/[23]检索与重排.md',
+  agent: 'AI模型开发/RAG工程实践/[24]Agent工具与引用.md',
+  streams: 'AI模型开发/RAG工程实践/[25]网关与流式恢复.md',
+  router: 'AI模型开发/RAG工程实践/[26]意图路由评测.md',
+  generation: 'AI模型开发/RAG工程实践/[27]生成模型验收.md',
+  serving: 'AI模型开发/RAG工程实践/[28]推理服务压测.md',
   chunk: 'AI模型开发/知识点学习/句子嵌入模型/Chunk学习笔记.md',
   database: 'AI模型开发/数据库关系.md',
   rag: 'AI模型开发/开发进度记录.md',
@@ -108,7 +115,7 @@ const LEARNING_PATHS = {
   'parallel-cpp': [['内存模型', 'memory'], ['多线程', 'threads'], ['原子与内存序', 'atomic'], ['访存优化', 'locality'], ['性能分析', 'benchmark']],
   'linux-server': [['Socket', 'socket'], ['TCP', 'tcp'], ['epoll', 'epoll'], ['libevent', 'libevent'], ['服务监测', 'monitoring']],
   'cpp-engineering': [['CMake', 'cmake'], ['CTest', 'ctest'], ['Sanitizer', 'sanitizer'], ['性能分析', 'performance'], ['容器部署', 'docker'], ['工业视觉', 'opencv']],
-  'ai-model': [['数据治理', 'data'], ['Embedding', 'embedding'], ['检索', 'retrieval'], ['RAG 工程', 'rag'], ['运行验收', 'acceptance']],
+  'ai-model': [['数据构建', 'data'], ['LoRA', 'lora'], ['检索重排', 'retrieval'], ['Agent 引用', 'agent'], ['运行验收', 'acceptance']],
   'network-services': [['协议', 'protocol'], ['反向代理', 'proxy'], ['异步接口', 'async'], ['SSE', 'sse']],
   'fighting-netcode': [['系统总览', 'netcode'], ['模拟', 'simulation'], ['网络', 'network'], ['客户端校正', 'client'], ['渲染', 'rendering']]
 };
@@ -131,7 +138,19 @@ function practiceLink(series, catalog) {
 
 const CURATED_RELATED = {
   ctest: ['sanitizer', 'cmake', 'logging', 'testing'],
-  rag: ['database', 'chunk', 'sse'],
+  rag: ['lora', 'retrieval', 'agent'],
+  data: ['lora', 'retrieval', 'rag'],
+  lora: ['embedding', 'data', 'serving'],
+  embedding: ['retrieval', 'lora', 'agent'],
+  chunk: ['retrieval', 'database', 'generation'],
+  database: ['acceptance', 'retrieval', 'streams'],
+  acceptance: ['database', 'agent', 'serving'],
+  retrieval: ['chunk', 'database', 'embedding'],
+  agent: ['rag', 'generation', 'database'],
+  streams: ['acceptance', 'sse', 'serving'],
+  router: ['agent', 'serving', 'lora'],
+  generation: ['retrieval', 'agent', 'chunk'],
+  serving: ['streams', 'acceptance', 'router'],
   libevent: ['socket', 'pool', 'proxy'],
   onnx: ['inference', 'llm', 'benchmark'],
   netcode: ['simulation', 'client', 'network'],
@@ -181,10 +200,20 @@ hexo.extend.filter.register('after_generate', async function() {
   if (original !== normalized) this.route.set(file, normalized);
 });
 
-// Links in older notes refer to a particular historical tree. Change only the renamed repository.
 hexo.extend.filter.register('after_post_render', function(post) {
+  if (!post.content) return;
+  // Standalone notebooks use full site links. Keep previews, anchors and media local in Hexo.
+  if (post.source?.startsWith('_posts/') && this.config?.url) {
+    const site = this.config.url.replace(/\/$/, '');
+    post.content = post.content.replace(/<(?:a|img)\b[^>]*>/gi, tag =>
+      tag.replace(/(\s(?:href|src)=")([^"]+)"/g, (attr, prefix, url) => {
+        if (!url.startsWith(site + '/projects/') && !url.startsWith(site + '/assets/')) return attr;
+        return prefix + url.slice(site.length) + '"';
+      }));
+  }
+  // Keep older citations on the same historical tree when changing the repository name.
   const prefix = 'href="https://github.com/ChutianDuan/Repo/blob/';
-  if (post.content?.includes(prefix)) {
+  if (post.content.includes(prefix)) {
     const rag = this.locals.get('data').homepage.projects.find(project => project.id === 'rag');
     post.content = post.content.replaceAll(prefix, `href="${rag.source}/blob/`);
   }
@@ -302,6 +331,9 @@ function displayOrder(post) {
   if (seriesKey(post) === BOARD.key) {
     return post.series_order === 0 ? '导读' : String(post.series_order).padStart(2, '0');
   }
+  if (seriesKey(post) === 'AI模型开发' && Number.isInteger(post.series_order)) {
+    return String(post.series_order).padStart(2, '0');
+  }
   const match = fileName(post).match(/^\[(\d+(?:\.\d+)?)\]/);
   return match ? match[1].padStart(2, '0') : '—';
 }
@@ -383,7 +415,8 @@ function boardChapter(post) {
 
 function arrowIcon(direction = 'right') {
   const path = direction === 'left' ? 'M15 4 9 10l6 6M9 10h9' : 'm9 4 6 6-6 6m6-6H6';
-  return `<svg aria-hidden="true" viewBox="0 0 24 20"><path d="${path}"></path></svg>`;
+  // Keep an open stroke and a bounded box before the stylesheet loads, including cached pages.
+  return `<svg aria-hidden="true" width="24" height="20" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="${path}"></path></svg>`;
 }
 
 function knowledgeMap(catalog) {
@@ -393,7 +426,9 @@ function knowledgeMap(catalog) {
   const rows = SERIES.map((series, seriesIndex) => {
     const posts = groups.get(series.key);
     const guide = guidePost(posts, series, catalog);
-    const featured = posts.filter(post => post !== guide).slice(0, 3);
+    const featured = series.anchor === 'ai-model'
+      ? ['embedding', 'agent', 'serving'].map(key => catalog.references.get(key))
+      : posts.filter(post => post !== guide).slice(0, 3);
     const project = catalog.projects.get(SERIES_PROJECTS[series.anchor]);
     return `
       <section class="knowledge-row" id="${series.anchor}">
@@ -444,7 +479,9 @@ function articleIndex(catalog) {
       const heading = chapter && chapter !== previousChapter
         ? `<h3 class="article-index-chapter" id="rk3588-${chapter.slice(0, 2)}">${escapeHtml(chapter)}</h3>` : '';
       previousChapter = chapter;
-      return `${heading}<a class="article-index-row" href="${postHref(post)}">
+      const practice = post === catalog.references.get('rag')
+        ? '<h3 class="article-index-chapter" id="rag-practice">Model Lab · RAG 工程实践</h3>' : '';
+      return `${heading}${practice}<a class="article-index-row" href="${postHref(post)}">
       <span class="article-index-number">${displayOrder(post)}</span>
       <span class="article-index-title">${escapeHtml(shortTitle(post, series))}</span>
       <span class="article-index-path">${escapeHtml(series.label)}</span>
@@ -452,8 +489,9 @@ function articleIndex(catalog) {
       ${arrowIcon()}
     </a>`;
     }).join('');
+    const jump = series.anchor === 'ai-model' ? '<a class="article-practice-jump" href="#rag-practice">RAG 工程实践</a>' : '';
     return `<section class="article-index-series" id="${series.anchor}">
-      <header><h2>${escapeHtml(series.label)}</h2><span>${posts.length} 篇</span>${practiceLink(series, catalog)}</header>
+      <header><h2>${escapeHtml(series.label)}</h2><span>${posts.length} 篇</span>${jump}${practiceLink(series, catalog)}</header>
       <div>${rows}</div>
     </section>`;
   }).join('');
@@ -521,6 +559,15 @@ hexo.extend.helper.register('engineering_breadcrumb', function(post) {
     ${series ? `<li><a href="/articles/#${series.anchor}">${escapeHtml(series.label)}</a></li>` : ''}
     <li aria-current="page">${escapeHtml(shortTitle(post))}</li>
   </ol></nav>`;
+});
+
+// Use the same keyboard-accessible, full-resolution viewer on posts that opt in.
+hexo.extend.helper.register('engineering_has_plots', function(post) {
+  return this.is_post() && /<a\b[^>]*\sdata-zoom(?:\s|=|>)/i.test(post.content || '');
+});
+
+hexo.extend.helper.register('engineering_image_tools', function() {
+  return hexo.render.renderSync({ path: path.join(__dirname, '../templates/projects/tools.ejs') });
 });
 
 hexo.extend.helper.register('engineering_mobile_toc', function(post) {

@@ -45,6 +45,7 @@ class SiteCheckTests(unittest.TestCase):
             ('<p id="id"></p><h2 id="id">', "duplicate anchor"),
             ('<meta property="article:author" content="other">', "unexpected author"),
             ('<nav class="post-toc">', "article TOC"),
+            ('<a data-zoom href="/notes/extra/">plot</a>', "incomplete image viewer"),
         ]:
             with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
                 self.write("public/index.html", snippet)

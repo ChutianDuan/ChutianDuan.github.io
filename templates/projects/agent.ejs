@@ -12,7 +12,7 @@
         <li data-step="<%= i %>"><span>0<%= i + 1 %></span><div><strong><%= step %></strong><p><%= detail %></p></div><b><%= time || '' %></b></li>
         <% }); %>
       </ol>
-      <p class="experiment-note">按这次请求的六个界面节点依次演示。耗时来自该次工作台记录，播放间隔仅方便阅读。<a href="<%= rag.sources.workbench %>">案例与文档原文</a></p>
+      <p class="experiment-note">按工作台的六个节点回放。2,765 ms 计至服务端保存完成，正文在提交后整段发出。播放间隔仅方便阅读。<a href="<%= rag.sources.workbench %>">手册原文</a> · <a href="<%= rag.sources.traceNote %>">逐条核对引用</a></p>
     </div>
     <%- include('figure', { kind: rag.id, item: rag.figures.agent }) %>
   </div>
@@ -36,6 +36,6 @@
   </div>
   <div class="method-notes">
     <p><strong>检索权限</strong>需要查正文时，后端用原问题先调用一次 <code>knowledge_search</code>。只查元数据时，可列出就绪文档、读文档详情或查询历史引用，正文检索从模型声明和执行白名单同时移除。<a href="<%= rag.sources.agent %>">四种只读工具</a></p>
-    <p><strong>保存与恢复</strong>工具循环默认最多 3 步，预算耗尽可禁用工具做最后一次总结。按文档和切片 ID 去重，答案与引用一起提交。SSE 断开可带原 trace_id 和 Last-Event-ID 回到同一进程，已完成的流默认最多保留 15 分钟。<a href="<%= rag.sources.api %>">流式协议</a></p>
+    <p><strong>保存与恢复</strong>工具循环默认最多 3 步，预算耗尽可禁用工具做最后一次总结。按文档和切片 ID 去重，答案与引用一起提交。SSE 断开可带原 trace_id 和 Last-Event-ID 回到同一进程，已完成的流默认最多保留 15 分钟。<a href="<%= rag.sources.api %>">流式协议</a> · <a href="<%= rag.sources.streamNote %>">断流实验</a></p>
   </div>
 </section>

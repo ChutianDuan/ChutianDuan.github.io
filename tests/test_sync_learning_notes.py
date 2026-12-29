@@ -16,6 +16,46 @@ spec.loader.exec_module(sync)
 
 
 class SyncOrderTests(unittest.TestCase):
+    def test_reviewed_png_preserves_dimensions_and_escapes_alt_text(self):
+        with tempfile.TemporaryDirectory() as temp:
+            image = Path(temp).resolve() / "chart.png"
+            image.write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" +
+                              (1280).to_bytes(4, "big") + (720).to_bytes(4, "big"))
+            note = image.with_name("test.md")
+            result = sync.rewrite_markdown_links(
+                '[实测] ![a < "b"](chart.png) [下载](chart.png)', note, {}, {image: "/img/a.png"})
+            self.assertTrue(result.startswith('[实测] <img src="/img/a.png"'))
+            self.assertIn('alt="a &lt; &quot;b&quot;"', result)
+            self.assertIn('width="1280" height="720" loading="lazy"', result)
+            self.assertTrue(result.endswith("[下载](/img/a.png)"))
+            plot = sync.rewrite_markdown_links('![训练曲线](chart.png)', note, {}, {image: "/img/a.png"})
+            self.assertTrue(plot.startswith('<a href="/img/a.png" data-zoom><img src="/img/a.png"'))
+            self.assertTrue(plot.endswith('</a>'))
+
+    def test_rag_sync_rewrites_sibling_links_without_importing_private_metadata(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, posts = root / "source", root / "posts"
+            guide = Path("AI模型开发/开发进度记录.md")
+            record = Path("AI模型开发/RAG工程实践/[23]检索与重排.md")
+            (source / record).parent.mkdir(parents=True)
+            (source / guide).write_text(
+                '---\ndescription: 检索的 "分数"\nlocal: scratch\n---\n\n'
+                '# 工程复盘\n\n[实验](RAG工程实践/%5B23%5D检索与重排.md)\n', encoding="utf-8")
+            (source / record).write_text("# 检索与重排\n\n[复盘](../开发进度记录.md)", encoding="utf-8")
+            argv = ["sync", "--source", str(source), "--posts", str(posts),
+                    "--assets", str(root / "assets"), "--include", str(guide), "--include", str(record)]
+            with patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(sync.main(), 0)
+            text = (posts / guide).read_text(encoding="utf-8")
+            self.assertIn('description: ' + sync.yaml_quote('检索的 "分数"'), text)
+            self.assertNotIn("scratch", text)
+            self.assertNotIn("# 工程复盘", text)
+            self.assertIn("[实验](/notes/ai模型开发/rag工程实践/23-检索与重排/)", text)
+            experiment = (posts / record).read_text(encoding="utf-8")
+            self.assertIn("series_order: 23", experiment)
+            self.assertIn("[复盘](/notes/ai模型开发/开发进度记录/)", experiment)
+
     def test_selected_import_keeps_routes_and_does_not_copy_sibling_files(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

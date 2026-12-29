@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import html
 import math
 import re
 import shutil
@@ -101,6 +102,20 @@ def strip_front_matter(content: str) -> str:
     return content
 
 
+def note_description(content: str) -> str | None:
+    """Import only the one-line summary. Local tags and paths stay in the notebook."""
+    header, end, _ = content.partition("\n---\n")
+    if not end or not header.startswith("---\n"):
+        return None
+    field = re.search(r"^description:[ \t]+(.+)$", header, re.MULTILINE)
+    if not field:
+        return None
+    value = field.group(1).strip()
+    if len(value) >= 2 and value[0] in "'\"" and value[-1] == value[0]:
+        value = value[1:-1]
+    return value if value and value not in {"|", ">"} else None
+
+
 def clean_content(content: str) -> str:
     content = strip_front_matter(content)
     content = re.sub(r"cite.*?", "", content)
@@ -162,6 +177,7 @@ def render_front_matter(
     mermaid: bool,
     series: str | None,
     series_order: int | float | None,
+    description: str | None = None,
 ) -> str:
     lines = [
         "---",
@@ -177,6 +193,8 @@ def render_front_matter(
         lines.append(f"series: {yaml_quote(series)}")
     if series_order is not None:
         lines.append(f"series_order: {series_order}")
+    if description:
+        lines.append(f"description: {yaml_quote(description)}")
     if mermaid:
         lines.append("mermaid: true")
     lines.append("---")
@@ -211,7 +229,7 @@ def rewrite_markdown_links(
     note_link_map: dict[Path, str],
     asset_link_map: dict[Path, str],
 ) -> str:
-    pattern = re.compile(r"(!?\[.*?\]\()([^)]+)(\))")
+    pattern = re.compile(r"(!?\[[^\]\n]*\]\()([^\n)]+)(\))")
 
     def replace(match: re.Match[str]) -> str:
         prefix, raw_target, suffix = match.groups()
@@ -223,7 +241,24 @@ def rewrite_markdown_links(
             return f"{prefix}{note_link_map[resolved]}{tail}{suffix}"
 
         if resolved in asset_link_map:
-            return f"{prefix}{asset_link_map[resolved]}{tail}{suffix}"
+            url = asset_link_map[resolved] + tail
+            # Reserve the plot's height before lazy loading, so chapter jumps stay stable.
+            if prefix.startswith("![") and resolved.suffix.lower() == ".png" and resolved.is_file():
+                with resolved.open("rb") as image:
+                    header = image.read(24)
+                if len(header) == 24 and header.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"):
+                    width = int.from_bytes(header[16:20], "big")
+                    height = int.from_bytes(header[20:24], "big")
+                    src = html.escape(url)
+                    img = (f'<img src="{src}" alt="{html.escape(prefix[2:-2])}" '
+                           f'width="{width}" height="{height}" loading="lazy" decoding="async">')
+                    # Only standalone plots get a viewer. Leave inline or already linked images alone.
+                    before = content[content.rfind("\n", 0, match.start()) + 1:match.start()]
+                    after = content[match.end():].partition("\n")[0]
+                    if before.strip() or after.strip():
+                        return img
+                    return f'<a href="{src}" data-zoom>{img}</a>'
+            return f"{prefix}{url}{suffix}"
 
         return match.group(0)
 
@@ -316,6 +351,7 @@ def sync_notes(
             mermaid,
             series,
             series_order,
+            note_description(raw_content),
         )
 
         target_path = post_root / relative_path

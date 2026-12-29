@@ -12,6 +12,11 @@ import subprocess
 
 DESTINATION = Path(__file__).resolve().parents[1] / "source/_data/measurements.json"
 ASSETS = DESTINATION.parents[1] / "assets"
+NOTE_PLOTS = DESTINATION.parents[1] / "img/notes/学习/AI模型开发/RAG工程实践/图"
+RAG_PLOTS = {
+    "retrieval": ("compare_metrics", "eval_accuracy", "gpu_memory", "loss_curve"),
+    "qwen": ("router-confusion", "kk-outcomes", "throughput", "concurrency-latency"),
+}
 
 
 class Snapshot:
@@ -35,6 +40,15 @@ def check_media(folder, repo, upstream, diagram, screenshots):
     for local in sorted((folder / "workbench").glob("*.png")):
         if local.read_bytes() != repo.read(f"{upstream}/{screenshots}/{local.name}"):
             raise ValueError(f"Workbench image out of sync: {local.name}")
+
+
+def check_note_plots(folder, repo):
+    for group, names in RAG_PLOTS.items():
+        for name in names:
+            image = folder / f"{name}.png"
+            upstream = f"model_lab/docs/images/{group}/{image.name}"
+            if not image.is_file() or image.read_bytes() != repo.read(upstream):
+                raise ValueError(f"Note plot out of sync: {upstream}")
 
 
 def vision(repo):
@@ -167,6 +181,7 @@ def main():
             raise SystemExit("Project measurements differ from these commits")
         check_media(ASSETS / "yolo", rk, "handbook", "rk3588-dual-camera-architecture.png", "screenshots")
         check_media(ASSETS / "rag", rag, "model_lab/docs/images", "model-lab-agentic-rag.png", "workbench")
+        check_note_plots(NOTE_PLOTS, rag)
     else:
         DESTINATION.write_text(output, encoding="utf-8")
 

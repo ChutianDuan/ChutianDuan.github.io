@@ -15,7 +15,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = ("/", "/projects/", "/projects/rk3588/", "/projects/rag/", "/archives/", "/articles/", "/timeline/")
 STYLES = {
-    "css/main.css": (".engineering-mobile-toc", ".practice-link"),
+    "css/main.css": (".engineering-mobile-toc summary::before", ".practice-link", ".post-body img[width][height]"),
     "assets/portfolio/portfolio.css": (".home-showcase", ".case-hero", ".image-dialog"),
 }
 
@@ -61,6 +61,8 @@ class Page(HTMLParser):
         self.errors = []
         self.route = path
         self.skip_text = False
+        self.zoom_links = False
+        self.image_dialogs = 0
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -81,6 +83,10 @@ class Page(HTMLParser):
             self.errors.append("article TOC on a non-article page")
         if "article-index-row" in classes:
             self.index.append(unquote(a.get("href", "")))
+        if tag == "a" and "data-zoom" in a:
+            self.zoom_links = True
+        if tag == "dialog" and "image-dialog" in classes:
+            self.image_dialogs += 1
         self.refs.extend(a[key] for key in ("href", "src", "data-src", "poster") if a.get(key))
         if a.get("srcset") and not a["srcset"].startswith("data:"):
             self.refs.extend(part.split()[0] for part in a["srcset"].split(",") if part.strip())
@@ -111,6 +117,10 @@ def check_site(root, previous=()):
         page.close()
         pages[path] = page
         errors.extend(f"{path}: {message}" for message in page.errors)
+        if page.zoom_links:
+            assets = {urlsplit(ref).path for ref in page.refs}
+            if page.image_dialogs != 1 or not {"/assets/portfolio/portfolio.css", "/assets/portfolio/projects.js"} <= assets:
+                errors.append(f"{path}: incomplete image viewer")
         if path.startswith("/notes/") and page.canonical != site + path:
             errors.append(f"{path}: incorrect canonical URL")
 

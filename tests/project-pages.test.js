@@ -74,6 +74,25 @@ test('older VisionTrack bookmarks reach their chapter links and the correspondin
   assert.ok(vision.includes('id="rk-metric-explanation-title"'));
 });
 
+test('project previews use the original diagrams with contextual screenshots inside the studies', () => {
+  assert.doesNotMatch(index, /\/workbench\//);
+  const features = [...index.matchAll(/<article class="project-feature"[^>]*>([\s\S]*?)<\/article>/g)];
+  assert.equal(features.length, 2);
+  for (const [i, key] of ['rk3588', 'rag'].entries()) {
+    const feature = features[i][1];
+    const { path, preview } = data[key].diagram;
+    assert.ok(feature.includes('href="' + path + '.png" data-zoom'));
+    assert.ok(feature.includes('src="' + path + '-' + preview + '.webp"'));
+    const start = feature.indexOf('id="' + key + '-diagram"');
+    assert.ok(start > 0 && start < feature.indexOf('class="project-results"'));
+    assert.ok(feature.includes(i ? 'loading="lazy"' : 'loading="eager"'));
+  }
+  const hero = vision.split('</header>')[0];
+  assert.match(hero, /id="rk3588-diagram"/);
+  assert.doesNotMatch(hero, /\/workbench\//);
+  assert.equal((vision.match(/id="rk3588-diagram"/g) || []).length, 1);
+});
+
 test('the public screenshots and both 4K diagrams are backed by local files with reserved image sizes', () => {
   const assets = new Set();
   for (const html of [index, vision, lab]) {

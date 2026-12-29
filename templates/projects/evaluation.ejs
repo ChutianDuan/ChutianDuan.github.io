@@ -16,7 +16,7 @@ const comparable = top1.every(Number.isFinite) && top10.every(Number.isFinite);
         columns: ['指标', '基座', '第一阶段', '第二阶段'],
         rows: rankings.map(m => [m.label, ...m.display]), marks: rankings.map(m => m.key)
       }) %>
-      <p class="experiment-note"><%= highlights.rag.condition %> 每条查询只认一个 BM25 正例。PyTorch 2.6.0 + CUDA 12.4，批量 64，向量归一化，种子 42。<a href="<%= rag.sources.training %>">协议与分数</a></p>
+      <p class="experiment-note"><%= highlights.rag.condition %> 每条查询只认一个 BM25 正例。PyTorch 2.6.0 + CUDA 12.4，批量 64，向量归一化，种子 42。<a href="<%= rag.sources.training %>">协议与分数</a> · <a href="<%= rag.sources.embeddingNote %>">逐题排名复盘</a></p>
     </div>
     <%- include('figure', { kind: rag.id, item: rag.figures.evaluation }) %>
   </div>
