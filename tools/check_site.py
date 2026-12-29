@@ -13,10 +13,10 @@ import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PAGES = ("/", "/projects/", "/projects/rk3588/", "/projects/rag/", "/archives/", "/articles/", "/timeline/")
+PAGES = ("/", "/projects/", "/projects/rk3588/", "/projects/rag/", "/projects/fighting/", "/archives/", "/articles/", "/timeline/")
 STYLES = {
     "css/main.css": (".engineering-mobile-toc summary::before", ".practice-link", ".post-body img[width][height]"),
-    "assets/portfolio/portfolio.css": (".home-showcase", ".case-hero", ".image-dialog"),
+    "assets/portfolio/portfolio.css": (".home-showcase", ".case-hero", ".image-dialog", ".frame-grid"),
 }
 
 

@@ -1,6 +1,23 @@
 <section class="other-projects" id="other-projects">
   <h2 id="other-projects-title">其他工程项目</h2>
   <% projects.slice(2).forEach((item, index) => { const root = item.source + '/blob/' + item.revision + '/'; %>
+  <% if (item.id === fighting.id) { %>
+  <article id="<%= item.anchor %>" class="other-project project-netcode">
+    <div>
+      <span class="project-count">0<%= index + 3 %></span>
+      <h3><a href="<%= fighting.href %>"><%= fighting.name %></a></h3>
+      <p><%= fighting.intro %></p>
+      <%- include('stats', { item: fighting }) %>
+      <%- include('actions', { item: fighting, destination: fighting.href, action: '进入专题' }) %>
+    </div>
+    <%- include('diagram', { project: fighting, directory: true }) %>
+    <nav class="chapter-links" aria-label="Fighting Netcode 章节入口">
+      <% fighting.sections.forEach(([id, name]) => { %>
+      <a href="<%= fighting.href %>#<%= id %>"><%= name %><%- include('icon', { icon: 'arrow' }) %></a>
+      <% }); %>
+    </nav>
+  </article>
+  <% } else { %>
   <article id="<%= item.anchor %>" class="other-project">
     <div>
       <span class="project-count">0<%= index + 3 %></span>
@@ -36,6 +53,7 @@
     </figure>
     <% } %>
   </article>
+  <% } %>
   <% }); %>
   <h2>工具与实验</h2>
   <ul class="case-resources">

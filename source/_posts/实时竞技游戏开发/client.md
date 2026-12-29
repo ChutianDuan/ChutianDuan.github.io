@@ -1,7 +1,7 @@
 ---
 title: "权威状态晚到又乱序，客户端怎样校正而不吞掉玩家输入？"
 date: 2026-07-13 17:14:09
-updated: 2026-07-13 17:14:09
+updated: 2026-12-29 13:58:00
 categories:
   - "学习"
   - "实时竞技游戏开发"
@@ -10,76 +10,41 @@ series: "实时竞技游戏开发"
 series_order: 5
 ---
 
-客户端已经预测到 tick 104，画面中的玩家也连续向右移动了几帧。这时，服务端 tick 101 的权威状态才到达。最直接的写法是：
+玩家已经走到第 104 帧，屏幕上的角色还在向右移动。这时第 101 帧的权威快照到了。直接覆盖当前画面，接下来的三帧操作就像被吞掉了。随后又来了第 99 帧，难道还要再退一次？
 
-```cpp
-// 存在隐患：直接覆盖后，tick 102～104 的本地输入全部丢失。
-world.Restore(authoritativeState);
-render(world.Snapshot());
-```
-
-角色会瞬间退回旧位置，而且玩家在网络往返期间按下的键仿佛从未发生。更麻烦的是，UDP 不保证有序：刚应用完 tick 101，tick 99 的旧包可能随后到达，再把世界倒退一次。
-
-实时客户端真正要解决的不是“收到状态后覆盖坐标”，而是同时维护三条时间线：本地下一 tick、服务端已处理进度、最近已接受的权威 tick。正确流程是先验证包属于当前对局且比上一个权威状态新，再恢复到该权威点，最后重放它之后的本地输入。
-
-本文以 `Fighting/apps/client_main.cpp` 的当前实现为依据，重点解释客户端预测、乱序过滤、输入历史、远端预测、rebase/replay 和网络指标如何协作。项目使用 **C++20、UDP、libevent、SDL2/SDL2_ttf**；内部协议和常量需要结合具体版本验证。
+读 Fighting v7，我会同时记下三个编号。`authTick_` 是已接受的权威进度，`nextTick_` 是本地下一条输入，`sequence_` 是发送序号。纠正历史、判断乱序和估算往返时间分别要用它们。
 
 ## 1. 客户端为什么不能只保存“当前位置”？
 
-如果客户端只保留当前 `World`，收到 tick 101 的快照时，它并不知道 tick 102～104 做过什么，也就无法从权威历史重新推导当前画面。
+[客户端入口](https://github.com/ChutianDuan/Fighting/blob/811babc1de3350f79fbf0b53200849de3b8d99e2/apps/client_main.cpp)依次读取非阻塞 UDP、把来源检查结果交给会话、采集键盘输入并调用 `Update`、发送待发包，最后通过 `Display(now)` 取一份用于绘制的副本。回滚规则在 [ClientSession](https://github.com/ChutianDuan/Fighting/blob/811babc1de3350f79fbf0b53200849de3b8d99e2/src/session/ClientSession.cpp) 中，测试可以只提供时间和字节序列，完全绕过窗口。
 
-当前 `ClientCtx` 因此保存了几类不同状态：
-
-| 状态 | 当前实现中的代表字段 | 解决的问题 |
+| 保存的对象 | 用途 | 缺失时的后果 |
 | --- | --- | --- |
-| 本地进度 | `tick` | 下一次要预测哪个逻辑帧 |
-| 预测世界 | `worldPred` | 立即响应本地输入 |
-| 本地输入历史 | `localHist` | 权威校正后重放自己的输入 |
-| 远端预测历史 | `remoteHist`、`remoteLast` | 重放时补齐其他玩家输入 |
-| 状态历史 | `stateHist` | 比较同 tick 预测与权威状态 |
-| 对局身份 | `sessionId`、`matchId`、`localPlayerId` | 拒绝其他会话或旧比赛的包 |
-| 权威进度 | `lastAuthoritativeTick`、`lastServerTick` | 拒绝旧 State、观察服务端进度 |
-| 调试指标 | `rollbackCount`、`hashMismatchCount`、`netStats` | 判断同步质量与重放成本 |
+| 本地输入环 | 重新执行玩家已经按过的操作 | 无法重建原有操作，需要请求同步 |
+| 预测状态环 | 找回同一帧比较，统计位置误差 | 无法证明可跳过重算，仍可从权威快照开始 |
+| 权威帧号与哈希 | 对同一局、同一帧做一致性核对 | 容易拿两个不同时间点做比较 |
+| 输入和控制包发送记录 | 把回显序号匹配到实际发包时间 | 不能用这个回复估算 RTT |
+| 远端显示样本 | 给渲染端插值 | 到达抖动更容易在画面上显现 |
 
-这些数据并不重复。`localHist` 保存的是玩家意图，`stateHist` 保存的是模拟结果；前者用于 replay，后者用于比较和对账。只保存其中一个都无法完整覆盖客户端职责。
+输入历史和预测状态历史默认各保留 256 帧。发包时间另有两个环，分别容纳 512 条输入和 64 条控制记录。取槽时都要核对完整编号。
 
 ## 2. 一个包到达后，为什么必须先过三道门？
 
-UDP 收包回调 `OnUdp` 不会把任何能解码的数据直接交给模拟层。当前代码至少检查三类边界。
+### 2.1 来源和会话
 
-### 2.1 来源地址是否是配置的服务器？
+客户端检查对端地址，再解码数据报。身份包含服务实例、房间、会话、对局、玩家、凭证和连接代次。即使两局都是 P1，上一局的消息也不能直接用到现在。录制标志和地图也要匹配。
 
-客户端首先比较发送者地址与 `ctx.server`。这能过滤明显无关的数据报，但不能代替密码学身份认证；UDP 源地址可能被伪造，公网对抗场景还需要更强的认证与防重放设计。
+### 2.2 回复和当前阶段
 
-### 2.2 包是否属于当前 session、match 和 player？
+普通 `State` 只在对战中推进。`Sync` 要对应当前重同步请求。等待或重新握手期间，客户端按 250 ms 周期重试控制包，先暂停本地预测。连续 1 秒没有有效回复时启动重新握手。
 
-服务端下行包携带：
+### 2.3 已完成的权威帧
 
-```text
-sessionId：这次连接会话
-matchId：这一局比赛
-playerId：服务端分配的玩家槽位
-```
+第 101 帧已经采纳，再来的普通第 101 帧算重复，第 99 帧算迟到。两者都不能让世界倒退或刷新活跃时间。一个容易忽略的顺序是，已通过身份检查的旧包仍可能捎带缺失的连续录制附帧，所以先检查附帧，再决定是否推进预测世界。
 
-三者必须与客户端当前上下文一致。只检查 `playerId` 不够，因为上一局的 P1 State 仍可能在网络中延迟；只检查 `matchId` 也不够，因为不同连接可能出现相同局部语义。
+## 3. 应用新的 State，拒绝晚到的旧 State
 
-### 2.3 State tick 是否比最近权威状态新？
-
-客户端会忽略：
-
-```cpp
-state.tick <= lastAuthoritativeTick
-```
-
-否则 UDP 乱序就可能让时间倒退。实际项目使用 `uint32_t Tick`，长期运行还要考虑回绕；新增比较逻辑时应复用项目已有的序号先后判断规则，而不是到处写普通整数大小比较。
-
-通过这些边界后，包才有资格影响客户端状态。解码成功只说明字节布局合法，不代表消息在当前上下文中有效。
-
-## 3. 最小可运行版本：应用新 State，拒绝随后到达的旧 State
-
-下面的程序模拟一个预测客户端。客户端先连续预测 5 帧向右；服务端在 tick 2 的权威位置少 1 格。客户端应用 tick 2 后重放 tick 3、4，随后又收到 tick 1 的旧包并拒绝它。
-
-示例只使用标准库，不包含真实 UDP 和远端玩家，目的是隔离客户端 reconciliation（状态协调）的关键逻辑。
+用独立的 C++20 程序，把世界缩成一维整数位置。为突出帧区间，示例只检查三个身份字段，使用短序列和普通大小比较。工程代码还处理编号回绕、逐字段比较、未来快照与重新同步。
 
 ```cpp
 #include <cassert>
@@ -157,10 +122,13 @@ public:
         }
 
         const auto predicted = stateHistory_.find(packet.state.tick);
+        // 在这个一维模型里，除了帧号，只有位置会影响下一步。
         if (predicted != stateHistory_.end() &&
-            predicted->second.position != packet.state.position) {
-            ++rollbackCount_;
+            predicted->second.position == packet.state.position) {
+            lastAuthoritativeTick_ = packet.state.tick;
+            return true;
         }
+        ++rollbackCount_;
 
         world_.Restore(packet.state);
         stateHistory_.insert_or_assign(packet.state.tick, packet.state);
@@ -185,7 +153,7 @@ private:
     std::uint64_t sessionId_;
     std::uint32_t matchId_;
     std::uint8_t playerId_;
-    Tick nextTick_ = 0;
+    Tick nextTick_ = 1;
     World world_{};
     std::unordered_map<Tick, InputCmd> inputHistory_;
     std::unordered_map<Tick, Snapshot> stateHistory_;
@@ -200,11 +168,11 @@ int main() {
     }
     std::cout << "before=" << client.Current().position << '\n';
 
-    const StatePacket fresh{1001, 7, 1, Snapshot{2, 2}};
+    const StatePacket fresh{1001, 7, 1, Snapshot{3, 2}};
     const bool freshApplied = client.ApplyAuthoritative(fresh);
     std::cout << "after_fresh_state=" << client.Current().position << '\n';
 
-    const StatePacket stale{1001, 7, 1, Snapshot{1, 100}};
+    const StatePacket stale{1001, 7, 1, Snapshot{2, 100}};
     const bool staleApplied = client.ApplyAuthoritative(stale);
     std::cout << std::boolalpha
               << "fresh_state_applied=" << freshApplied << '\n'
@@ -215,10 +183,14 @@ int main() {
     assert(!staleApplied);
     assert(client.Current().position == 4);
     assert(client.RollbackCount() == 1);
+    const StatePacket matching{1001, 7, 1, Snapshot{4, 3}};
+    if (!client.ApplyAuthoritative(matching)) return 1;
+    assert(client.Current().position == 4);
+    assert(client.RollbackCount() == 1);
 }
 ```
 
-在 macOS 或 Linux 上使用 Clang 编译：
+把示例保存成下面命令中的源文件，用支持 C++20 的 Clang 编译。
 
 ```bash
 clang++ -std=c++20 -O2 -Wall -Wextra -Wpedantic \
@@ -226,7 +198,7 @@ clang++ -std=c++20 -O2 -Wall -Wextra -Wpedantic \
 ./predictive_client
 ```
 
-预期输出：
+运行后可以核对这组输出。
 
 ```text
 before=5
@@ -236,194 +208,77 @@ stale_state_applied=false
 rollback_count=1
 ```
 
-这段输出验证了两个不同性质：新权威状态会改变预测历史，但不会吞掉它之后的输入；旧 State 即使携带荒谬的位置 100，也不能再次改变当前世界。
+### 3.1 为什么结果是 4
 
-## 4. 示例中的恢复与重放为什么不会重复或漏掉一帧？
+本地完成第 1 到 5 帧，`nextTick = 6`。权威第 3 帧的位置为 2。恢复后只重演第 4 和 5 帧，每帧加 1，于是得到 4。接下来即使第 2 帧声称位置为 100，也没有资格覆盖它。
 
-这里把 `Snapshot::tick` 定义为“该状态已经处理完的输入 tick”。所以收到 tick 2 快照后，应重放：
+最后再提交一条第 4 帧的位置 3，正好等于重算后的历史，计数保持为 1。示例的 `rollback_count` 只表示该小程序走了几次恢复分支，实际客户端有更细的统计。
 
-```text
-2 + 1, 2 + 2, ... , nextTick - 1
-```
+## 4. 真实快照怎样决定是否重放？
 
-不能从 tick 2 再执行一次，否则同一输入被消费两次；也不能从 tick 4 开始，否则 tick 3 永久丢失。项目当前的 `WorldSnapshot::tick` 同样记录 `World::Step` 消费的命令 tick，因此 `RestoreAndReplay` 从 `auth.tick + 1` 开始。
+### 4.1 先判断重放是否可行
 
-```text
-本地预测：  tick 0  1  2  3  4      nextTick = 5
-权威快照：              ↑ tick 2
-replay：                      3  4
-```
+普通快照完成于 T，本地下一帧为 N，待重放区间是 `[T + 1, N)`。若权威快照比本地已完成帧还新，或者收到了请求对应的 `Sync`，直接以快照重建历史，从 T + 1 继续。
 
-最小示例用 `unordered_map` 让逻辑清楚；真实项目使用容量 4096 的环形历史，避免容器无限增长。环形缓冲读取时必须同时验证槽位保存的 tick，否则被覆盖的旧槽位会冒充当前输入。
+否则先验证区间。多于 120 帧，或者缺少任意必要的本地输入，就发起 `Resync`。先检查再提交权威进度，可以避免恢复一半才发现没有输入、又无法回到原来的状态。
 
-示例在缺少 replay 输入时抛出异常。游戏主循环通常不能让异常直接终止进程，但也不能悄悄当成空输入继续并声称同步成功。工程实现应记录历史缺口、放弃无法证明正确的 replay，并请求更近的完整权威基线或执行明确的重同步策略。当前项目用 `value_or(DefaultForTick)` 保持 Demo 继续运行，这个取舍需要结合实际产品的恢复协议评估。
+### 4.2 再比较同一帧
 
-## 5. 客户端每个逻辑 tick 到底做了什么？
+若历史里保留着 T，就逐字段比较地图、角色和弹道。只有全部一致才保留预测结果，更新 `exactMatches` 和 `skippedReplayFrames`。这条路径仍会提交权威进度和处理有效的序号回显。
 
-当前 `OnTick` 由 libevent 定时回调驱动，并使用 accumulator 把真实时间转换成固定 `1/60` 秒模拟步。一次逻辑 tick 的主要流程是：
+状态不同或历史中的 T 已被覆盖时，先恢复 T，再按原顺序推进后续输入，并逐帧覆盖新的历史。完整示例见[五帧预测窗口](/projects/fighting/#fight-prediction)。
 
-```text
-读取当前 SDL 输入状态
-        ↓
-构造 localCmd(tick) 并写入 localHist
-        ↓
-为其他玩家生成 remoteCmds(tick)
-        ↓
-BuildCmdVec：按 player slot 排好所有命令
-        ↓
-worldPred.Step(cmds, fixed dt)
-        ↓
-保存预测快照
-        ↓
-发送包含最近 4 tick 本地输入的 InputPacket
-        ↓
-tick++
-```
+### 4.3 哪里来的远端输入
 
-`BuildCmdVec` 的价值不是简单拼接 vector，而是保证服务端和客户端都用相同的玩家槽位顺序调用 `World::Step`。本地玩家只能拥有自己的真实输入；对手位置再清楚，也不能反推出唯一的真实按键历史。
+本地输入从环里读。远端的动作按当时快照推断，每个轴的速度绝对值大于 0.1 就取速度方向，否则置零。对手在受击硬直时停止推测移动。客户端不会凭空猜一次新的开火，但已存在的弹道仍持续推进。
 
-当前代码在一次 `OnTick` 回调开始时调用一次 `PollInput`。如果 accumulator 需要连续补多个逻辑 tick，这几个 tick 会复用同一次键盘采样结果。这是常见且可接受的简化，但要理解它的边界：极短的按键边沿可能受到事件采样频率影响。需要精确边沿时，应把按下/松开事件按时间或 tick 排队，而不是只读当前键盘状态。
+这里没有套用服务器的六帧保持策略。服务器能看到上一条真实输入，客户端观察到的是对手当前状态，两者的信息并不相同。
 
-## 6. Start 和 Reset 为什么必须重置整套历史？
+## 5. 为什么链路变好以后按键反而失效？
 
-未开局时，客户端每 250 ms 发送一次空 `InputPacket` 作为 hello。服务端分配玩家槽位并在人数满足后返回 `StartPacket`。
+### 5.1 提前量如何估计
 
-当前 Start 不只是通知“你是几号玩家”：
-
-- `playerId`、`sessionId`、`matchId` 确定当前身份；
-- `startTick` 对齐双方起点；
-- `mazeSeed`、尺寸和完整迷宫网格建立权威初始世界。
-
-`ApplyStart` 会把 `tick` 对齐到 `startTick`，清空 accumulator，重建本地输入、远端预测和状态历史，再保存初始快照。如果只修改 playerId 而沿用上一局历史，旧 tick、旧迷宫或旧输入就可能参与新局 replay。
-
-收到有效 Reset 后也要回到等待态，并清理世界与历史。Start/Reset 都可能经由不可靠 UDP 传输，所以客户端和服务端必须允许重复消息，并通过 session/match 让重复应用保持安全。
-
-## 7. 远端输入不知道，客户端拿什么重放？
-
-服务端不会把每个对手按键实时转发给当前客户端。`Fighting` 根据最近的权威玩家状态估计移动方向：
-
-- Hitstun 时预测停止；
-- 水平或垂直速度超过阈值时推断方向；
-- 接近静止时归零；
-- 处于中间阈值区间时延续上次方向；
-- 缺少更新时最多 Hold Last 6 tick，之后使用默认输入。
-
-这些规则的目的只是让远端画面在两次 State 之间连续。它们不是权威事实，也不可能从速度唯一恢复攻击、转向等全部输入。
-
-客户端 replay 时，本地输入来自真实历史，远端输入仍来自预测历史：
+每个可匹配的回复给出一次 RTT 样本。最近 64 个样本提供 P50、P95，波动越大，客户端给未来输入多留一点时间。以秒为单位，可以把目标提前帧数写成下面的表达式。
 
 ```text
-本地玩家：localHist[t]       —— 当时真实采样
-远端玩家：remoteHist[t]      —— 当时或后来推断
-最终校正：下一份 State       —— 服务端权威结果
+base = (最近一次 RTT + P95 − P50) / 2
+targetLead = clamp(ceil(base / (1/60)) + 2, 2, 56)
 ```
 
-因此远端误差是预期现象。预测策略应该追求较好的视觉连续性和较低校正幅度，而不是宣称能还原对手真实操作。
+实际推进还会估计最新权威快照在路上和本地停留了多久。一次 `Update` 最多追 4 帧，每帧生成一个携带最近最多 4 条命令的包。前一个 4 限制补帧工作，后一个 4 提供输入冗余。
 
-## 8. 为什么没有增加 rollbackCount，仍然要 rebase？
+### 5.2 下行有进展，上行没被接收
 
-当前客户端用同 tick 的预测快照与权威快照比较本地玩家：位置差是否超过 0.15 m，以及 HP、action、onGround 是否变化。达到条件才增加 `rollbackCount`。
+高 RTT 突然下降时，按旧估计生成的输入可能超过服务端未来 32 帧的接收窗口。快照仍源源不断地到达，如果只检查是否收到回包，客户端就会一直误以为链路正常。
 
-这个阈值只定义 HUD 指标，不定义权威性。即使本地玩家误差低于阈值，远端角色、弹道、冷却或迷宫相关状态仍可能需要修正，所以每个通过身份和 hash 校验的新 State 都会：
+v7 在两种情况下主动重新测时。服务端发现新输入超前，在下次正常快照里带提示。客户端还会检查有待确认输入、下行仍活跃、输入 ACK 却停滞的组合。稳态窗口为 350 ms，首次发送额外留出 1.5 倍 RTT。收到匹配的 `Sync` 后清理旧的往返时间样本，从新时钟继续。
 
-```text
-stateHist.Put(authoritative)
-RestoreAndReplay(authoritative)
+[恢复开关对照](/projects/fighting/#fight-recovery)的默认 56 帧上限组覆盖 10 种 RTT 和 5 个种子。关闭恢复时 20 组失败，开启后全部 50 组恢复。实验观察的是延迟恢复正常后，两边的新命令何时重新进入服务端。极端延迟期间仍可能大量使用中性输入。
+
+### 5.3 上行和下行一样慢吗？
+
+只测对称 RTT 还漏掉一种情况。上行 10 ms、下行 490 ms 与反过来的链路，往返都要 500 ms，但输入进入服务器和状态返回客户端的时机完全不同。
+
+[不对称链路记录](https://github.com/ChutianDuan/Fighting/blob/811babc1de3350f79fbf0b53200849de3b8d99e2/docs/results/asymmetric.json)固定提前上限为 56 帧，测试 11 种上下行组合，每组使用 5 个种子。每次运行 900 帧，丢包 5%、抖动 20 ms、乱序 2%、重复 1%，最后接 60 帧健康网络。55 轮均恢复，双端新输入被接收的最长时间为 133.33 ms。
+
+检查这类问题要同时看 `recoveryMs` 和 `inputRecoveryMs`。前者回答双方是否重新看到权威进度，后者回答服务器是否重新收到了两席的新输入。两项都从网络恢复时开始计时。
+
+## 6. 怎样读客户端指标？
+
+| 计数 | 回答的问题 |
+| --- | --- |
+| corrections | 同帧本地位置误差大于 0.5 mm 的次数 |
+| exactMatches | 逐字段比较后直接沿用预测的次数 |
+| replayFrames | 实际重新执行了多少帧 |
+| ackStalls | 下行仍有效、上行确认停滞触发了多少次恢复 |
+| resyncs / reconnects | 同局重同步和重新握手的发生情况 |
+
+[回归测试](https://github.com/ChutianDuan/Fighting/blob/811babc1de3350f79fbf0b53200849de3b8d99e2/tests/prediction_tests.cpp)把本地横坐标改变 0.0001 米，仍低于校正统计阈值，却足以要求重算。另一个用例只改对手射击冷却，也能改变未来。诊断时把“画面上明显的误差”和“模拟状态是否完全一致”分开，才能解释为什么计数为零仍有重放。
+
+```bash
+bin=build/vcpkg-release
+"$bin/lab_prediction_tests"
+ctest --test-dir "$bin" --output-on-failure -R '^lab_(link|asymmetric)_recovery$'
 ```
 
-把“是否显示为一次明显回滚”和“是否接受权威基线”分开，可以减少调试计数被远端预测噪声淹没。反过来，也不能只看 rollbackCount 很低就断言同步质量很好，还要观察 state delay、replay ticks、replay cost 和 hash mismatch。
-
-## 9. ACK、State 和 HUD 指标分别告诉我们什么？
-
-ACK 不携带可恢复的完整世界，它主要更新服务端进度与网络观测；State 才提供校正基线。
-
-| 指标 | 当前计算依据 | 能说明什么 | 不能直接说明什么 |
-| --- | --- | --- | --- |
-| input lead | `local tick - server processed tick` | 本地预测领先程度 | 单独不能代表 RTT |
-| RTT | 输入发送时间到 `serverLastInputTick` ACK 的时间，做平滑 | 输入确认链路的大致时延 | 不是纯网络传播时间 |
-| packet loss | 服务端观察到的 input `seq` 缺口 | 包序列缺失估计 | 乱序和迟到下不是精确真实丢包率 |
-| state delay | `local tick - State tick` | 收到状态时需要追赶的距离 | 不等于实际 replay 成本 |
-| replay cost | 本次 restore/replay 耗时 | 校正是否接近帧预算 | 单次值不能代表长期分布 |
-| hash mismatch | 同一量化状态的 hash 不同 | 编解码损坏或状态分叉信号 | 不能自动定位具体字段 |
-
-冗余输入会让某个 tick 在多个包中出现，ACK 样本还包含服务端排队和处理时间。因此 HUD 的 RTT 是工程观测值，不是实验室级单向传播测量。优化前应记录一段时间的分布，而不是根据一个瞬时数字调整协议。
-
-## 10. 客户端实现中还要注意哪些工程边界？
-
-### 10.1 模拟状态与渲染状态要分开
-
-权威 State 应立即纠正 `worldPred`，否则碰撞和攻击继续在错误世界上运行。视觉上的跳变可以在 `ClientRender` 中插值或衰减，但不能反向污染模拟状态。
-
-### 10.2 收包回调不能长时间阻塞
-
-`OnUdp` 与 tick 定时都由事件循环驱动。大量日志、磁盘 IO 或超长 replay 会延迟后续包和模拟。当前 HUD 已记录 replay ticks 与毫秒成本，真实项目还应关注 p95/p99，而非只看平均值。
-
-### 10.3 State hash 校验不能省略字段闭环
-
-新增会影响未来模拟的字段时，要同步修改：`WorldSnapshot`、Restore、StatePacket 编解码、Hasher 和回滚测试。Hash 只能检测参与 hash 的数据，不能弥补漏序列化字段。
-
-### 10.4 4096 tick 不是无限历史
-
-在 60 Hz 下，4096 tick 约为 68 秒，正常网络回滚通常远小于它。但历史需求还取决于 start tick、异常停顿、重连协议和快照体积。扩大容量会增加状态复制和内存，缩小则可能失去 replay 输入，必须用实际最大 state delay 和内存数据决定。
-
-### 10.5 SDL 与默认字体路径具有平台边界
-
-当前客户端依赖 SDL2/SDL2_ttf，并在 `client_main.cpp` 中使用 macOS 系统字体路径。Linux 或 Windows 上需要替换字体与依赖查找方式；核心预测和回滚逻辑不应依赖 SDL，才能在 headless 测试中独立验证。
-
-### 10.6 不要在完整性校验前更新派生状态
-
-当前 `OnUdp` 会先根据 State 中的远端玩家数据更新 `remoteHist`，随后 `ApplyAuthoritativeState` 才重建快照并验证 `stateHash`。因此，一个身份字段正确但 hash 校验失败的 State 虽然不会成为权威快照，仍可能影响后续远端输入预测。
-
-更稳妥的顺序是：解码与长度检查 → 来源和对局身份检查 → 重建完整快照并验证 hash → 接受新的权威 tick → 更新远端预测派生数据 → restore/replay。派生缓存也属于可观察状态，不能因为它“不直接写 World”就绕过消息完整性边界。
-
-## 11. 常见误区
-
-### 11.1 误区：收到 State 就把玩家位置 lerp 过去
-
-只平滑坐标没有恢复 HP、动作、弹道和冷却，也没有重放后续输入。正确做法是模拟层 restore/replay，渲染层另做视觉平滑。
-
-### 11.2 误区：State 能解码，说明就可以应用
-
-解码只验证字节格式。还要检查来源、session、match、player、tick 新旧和 state hash，才能避免旧局或损坏消息污染当前世界。
-
-### 11.3 误区：远端预测越复杂，越接近权威
-
-状态无法唯一反推出输入。复杂预测可能降低平均视觉误差，也可能在动作突变时错得更久。预测必须保持便宜、可重放，并始终服从下一份权威状态。
-
-### 11.4 误区：rollbackCount 为 0 就没有发生校正
-
-当前计数只记录本地玩家的显著差异，每个有效新 State 仍会 rebase/replay。应联合查看 State 到达、replay cost 和 hash 指标。
-
-### 11.5 误区：直接使用真实帧耗时能让移动更平滑
-
-可变 `dt` 会让不同机器得到不同模拟轨迹，也使 replay 难以复现。模拟使用固定 `dt`，渲染再根据 accumulator 做插值，职责不能混淆。
-
-## 12. 什么时候适合使用这种客户端结构？
-
-它适合本地输入必须立即反馈、服务端保持最终权威、模拟可以快速回放、可保存有限输入/状态历史的小规模实时竞技游戏。
-
-如果世界状态巨大、一步模拟非常昂贵、外部副作用不可回滚，或者玩法允许玩家看到略旧但平滑的远端状态，客户端插值加服务端权威可能更合适。回滚客户端不是所有联网游戏的默认答案。
-
-## 13. 总结：客户端不是状态副本，而是一台可重演的预测机
-
-权威状态晚到并不可怕，真正危险的是客户端没有足够上下文解释它。可靠的预测客户端需要同时做到：
-
-1. 用 session、match、player 和 tick 拒绝错误上下文与乱序旧包。
-2. 保存本地输入历史和预测状态历史，明确每个 Snapshot 的 tick 语义。
-3. 从权威状态恢复，并只重放它之后、当前 tick 之前的输入。
-4. 把远端输入当成可被纠正的预测，不把它误认为事实。
-5. 区分 rollback 统计、权威 rebase 和视觉平滑，分别处理模拟正确性与画面体验。
-
-最直接的实践建议是给客户端增加一个确定性测试：先预测 N 帧，注入较旧但有效的权威快照，再乱序注入更旧快照；断言前者重放后收敛、后者完全不改变世界。这个测试比盯着两个游戏窗口观察“好像没抖”更能守住回滚边界。
-
-## 14. 当前源码阅读入口
-
-以下路径相对于 `Fighting` 项目根目录：
-
-- `apps/client_main.cpp`：`ClientCtx`、`OnTick`、`OnUdp`、`ApplyStart`、`ApplyAuthoritativeState` 和 `RestoreAndReplay`；
-- `src/app/InputPrediction.cpp`：根据权威状态估计远端移动意图；
-- `src/app/ClientRender.cpp`：SDL 渲染和网络统计 HUD；
-- `include/lab/sim/InputBuffer.h`、`src/sim/InputBuffer.cpp`：本地与远端输入环形历史；
-- `include/lab/sim/StateHistory.h`：预测/权威快照历史；
-- `include/lab/net/Packets.h`、`src/net/NetCode.cpp`：Start、Reset、Ack、State 与 Input 协议；
-- `tests/network_integration_tests.cpp`：真实 UDP loopback 集成验证。
+当同一帧的预测和权威状态已对齐，画面仍能看到轻微位移，下一步要看[显示副本和远端插值](/notes/实时竞技游戏开发/渲染/)。

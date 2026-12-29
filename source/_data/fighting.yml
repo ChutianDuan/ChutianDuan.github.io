@@ -1,0 +1,65 @@
+subtitle: C++ 权威服务器与客户端预测
+summary: 按下方向键，角色在本地先动。服务器每秒裁定 60 帧，把双方的状态发回来。客户端核对同一帧的地图、角色和弹道，决定能否省掉一次重放。
+date: '2026-12-29'
+condition: Apple M5 · 64 房，每房 2 人，60 Hz。本机 UDP 回环含机器人，3 轮各 30 秒，v7 对比 v6。
+sections:
+  - [fight-prediction, 预测与校正]
+  - [fight-wire, 二进制协议]
+  - [fight-bench, 版本对比]
+  - [fight-server, 服务端调度]
+  - [fight-record, 异步录制]
+  - [fight-recovery, 弱网恢复]
+  - [fight-sources, 资料]
+diagram:
+  path: /assets/fighting/fighting-architecture
+  preview: 1672
+  width: 1672
+  height: 941
+  alt: 一次输入同时进入本地预测和 UDP 发送路径。服务器按 60 Hz 推进双人迷宫对战，客户端收到完整快照后核对历史并按需重放。
+  caption: 输入走两条路径，最终在客户端按帧号对齐。右侧为迷宫对战示意。
+  links:
+    - [fight-prediction, 客户端预测]
+    - [fight-wire, UDP 报文]
+    - [fight-server, 服务端时钟]
+hud:
+  - [debug, 调试面板, 右侧的 Authority 为 182，底部的 T 为 185。最近一次重放了 3 帧，本地位置误差显示为 0.00 mm。]
+  - [arena, 对战画面, P1 向右开火。P2 是本地角色，橙色方块有白框，上方标有 YOU。]
+sources:
+  diagram: docs/fighting-architecture.png
+  report: docs/PERFORMANCE.md
+  architecture: docs/ARCHITECTURE.md
+  protocol: docs/PROTOCOL.md
+  testing: docs/TESTING.md
+  renderer: src/app/ClientRender.cpp
+  client: src/session/ClientSession.cpp
+  server: src/session/RoomServer.cpp
+  recorder: src/session/RoomRecorder.cpp
+  regression: tests/prediction_tests.cpp
+  micro: docs/results/micro.json
+  old: docs/results/capacity-v6.json
+  current: docs/results/capacity-v7.json
+  aligned: docs/results/aligned.json
+  subscribe: docs/results/record.json
+  process64: docs/results/process64.json
+  process256: docs/results/process256.json
+  pause: docs/results/pause.json
+  initial: docs/results/disk-initial.json
+  sync: docs/results/disk-sync.json
+  async: docs/results/disk.json
+  verify: docs/results/verification.json
+  before: docs/results/matrix-v6.json
+  after: docs/results/matrix-v7.json
+  control: docs/results/control.json
+  enabled: docs/results/prediction.json
+  reading: /articles/#fighting-netcode
+  serverNote: /notes/实时竞技游戏开发/server/
+  networkNote: /notes/实时竞技游戏开发/网络/
+  clientNote: /notes/实时竞技游戏开发/client/
+  renderNote: /notes/实时竞技游戏开发/渲染/
+  simNote: /notes/实时竞技游戏开发/模拟/
+references:
+  - [architecture, 系统架构, 从非阻塞 UDP 到房间推进、预测历史和渲染副本。]
+  - [protocol, v7 协议, 字段布局、会话校验、控制请求与 v6 对局文件兼容性。]
+  - [report, 性能报告, 两个版本的负载、独立进程、录制与时钟恢复实测。]
+  - [testing, 复现实验, CTest、虚拟链路、回环进程、SDL 离屏与回放检查。]
+  - [reading, 六篇工程笔记, 按系统总览、模拟、网络、服务器、客户端和渲染的顺序阅读。]

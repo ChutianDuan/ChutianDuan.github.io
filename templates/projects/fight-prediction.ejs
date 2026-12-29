@@ -1,0 +1,74 @@
+<%
+const { prediction: run, sources } = project;
+const frames = Array.from({ length: run.lead }, (_, index) => index + 1);
+const paths = [
+  ['restore', '同帧有差异', '恢复', '从权威状态 T 开始，重新执行已保存的输入。'],
+  ['match', '同帧完全一致', '保留', '更新权威进度与输入确认，保留当前预测。']
+];
+%>
+<section class="case-section" id="fight-prediction">
+  <%- include('heading', { section: 'fight-prediction', title: '快照晚到五帧，要重算哪几帧？' }) %>
+  <p class="section-lead">服务器刚发来第 T 帧，客户端已经算到 T + <%= run.lead %>。比较时要找回<strong>本地历史里的 T</strong>。哪怕两人站在原地，对手的射击冷却不同，下一帧也可能多出一条弹道。</p>
+  <div class="case-split netcode-trace" data-switch>
+    <div>
+      <%- include('switcher', { label: '切换同帧比较结果', options: paths }) %>
+      <% paths.forEach(([key, name, verb, description]) => {
+        const match = key === 'match';
+        const events = [
+          ['接收', 'State 携带已完成的 T 帧。先定位这帧的预测副本。'],
+          [verb, description],
+          ...(match ? [] : frames.map(i => ['+' + i, '用第 T + ' + i + ' 帧的本地输入推进模拟，更新该帧历史。'])),
+          ['继续', '下一条新输入仍属于 T + ' + (run.lead + 1) + '。' + (match ? '省去 ' + run.lead + ' 帧重放。' : '已重算 ' + run.lead + ' 帧。')]
+        ];
+      %>
+      <div class="frame-trace" data-view="<%= key %>" data-steps>
+        <h3><%= name %> · <%= match ? '直接继续预测' : '恢复后重放' %></h3>
+        <div class="frame-grid" style="--lead:<%= run.lead %>">
+          <span>已完成</span><b>T</b><% frames.forEach(i => { %><b>+<%= i %></b><% }); %>
+          <span>本地历史</span><i data-step="0">比较</i><% frames.forEach(() => { %><i>预测</i><% }); %>
+          <span>收到快照</span><i data-step="1"><%= verb %></i>
+          <% if (match) { %><i class="frame-retained" data-step="1">沿用已算好的 <%= run.lead %> 帧</i><% } else { %>
+          <% frames.forEach(i => { %><i data-step="<%= i + 1 %>">重算</i><% }); %>
+          <% } %>
+        </div>
+        <p class="frame-next" data-step="<%= events.length - 1 %>">下一条输入 <b>T + <%= run.lead + 1 %></b></p>
+        <ol class="step-details" aria-live="polite">
+          <% events.forEach(([label, detail], i) => { %><li data-step="<%= i %>"><strong><%= label %></strong><span><%= detail %></span></li><% }); %>
+        </ol>
+        <%- include('controls', {label: name + '，逐步检查帧号'}) %>
+      </div>
+      <% }); %>
+      <p class="experiment-note">按预测回归测试的帧关系绘制。播放按阅读速度推进，格子表示逻辑帧。</p>
+    </div>
+    <div class="frame-analysis">
+      <h3>让两个客户端收到相同的报文</h3>
+      <p>参考端只留 <%= run.lead %> 个槽。T 已经被覆盖，接下来的输入还在，每次都要恢复重算。默认端保留 256 帧历史，在 <%= number(run.total) %> 次比较里有 <strong><%= number(run.hits) %> 次完全一致</strong>。</p>
+      <dl class="project-numbers">
+        <div><dt>强制重放</dt><dd><%= number(run.forced) %> <small>帧</small></dd></div>
+        <div><dt>按需重放</dt><dd><%= number(run.actual) %> <small>帧</small></dd></div>
+      </dl>
+      <p>发送字节、权威哈希和预测终态逐步核对一致，重算帧数减少 <strong><%= reduction(run.forced, run.actual) %></strong>。如果缺少后续输入，或需重算超过 120 帧，客户端会请求完整同步。</p>
+      <p class="experiment-note"><a href="<%= sources.regression %>">同报文回归测试</a> · <a href="<%= sources.clientNote %>">客户端为何不能只看位置</a> · <a href="<%= sources.simNote %>">模拟状态闭包</a></p>
+    </div>
+  </div>
+  <div class="case-subsection case-split" id="fight-hud" data-switch>
+    <div>
+      <h3>位置误差 0.00 mm，为什么还重算了 3 帧？</h3>
+      <p>这是一次本机双客户端对战。面板上，服务器已确认到第 182 帧，本地已经算到第 185 帧。</p>
+      <p><code>Prediction</code> 只看本机角色的位置，<code>Replay</code> 记录最近重算的帧数。对手、冷却或弹道的差异也可能触发重放。仅凭这一帧，无法确定先出现差异的字段。</p>
+      <%- include('switcher', { label: '切换同一帧的 SDL 界面', options: project.hud }) %>
+      <p class="experiment-note">v7 Release · 本机 UDP 回环，脚本输入，SDL2 软件离屏。两图共用一次显示快照，仅切换调试面板。<a href="<%= sources.renderer %>">渲染源码</a> · <a href="<%= sources.renderNote %>">指标解读</a></p>
+    </div>
+    <div class="netcode-hud">
+      <% project.hud.forEach(([name, title, caption]) => { const image = '/assets/fighting/v7-' + name + '.png'; %>
+      <figure class="case-figure" data-view="<%= name %>">
+        <a href="<%= image %>" data-zoom aria-label="放大查看 <%= title %>">
+          <img src="<%= image %>" alt="<%= title %>。<%= caption %>" width="800" height="600" loading="lazy" decoding="async">
+          <span class="expand-image"><%- include('icon', { icon: 'expand' }) %></span>
+        </a>
+        <figcaption><%= title %> · <%= caption %></figcaption>
+      </figure>
+      <% }); %>
+    </div>
+  </div>
+</section>

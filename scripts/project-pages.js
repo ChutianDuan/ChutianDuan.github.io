@@ -5,11 +5,12 @@ const { portfolio } = require('../lib/portfolio');
 
 function projectPages(data, render) {
   const context = portfolio(data);
-  const { rk, rag } = context;
+  const { rk, rag, fighting } = context;
   return [
     { href: '/projects/', name: '项目', summary: context.home.description, template: 'index' },
     { ...rk, template: 'detail' },
-    { ...rag, template: 'rag' }
+    { ...rag, template: 'rag' },
+    { ...fighting, template: 'fighting' }
   ].map(project => ({
     path: project.href.slice(1) + 'index.html',
     layout: ['page'],

@@ -1,7 +1,7 @@
 ---
 title: "玩家输入没按时到，权威服务器应该等吗？从 Hold Last 到固定 Tick 推进"
 date: 2026-07-13 17:17:55
-updated: 2026-07-13 17:17:55
+updated: 2026-12-29 13:58:00
 categories:
   - "学习"
   - "实时竞技游戏开发"
@@ -10,74 +10,44 @@ series: "实时竞技游戏开发"
 series_order: 4
 ---
 
-服务端准备推进 tick 500，但玩家 2 的输入包还没到。此时有三种直觉选择：
+第 500 帧该开始了，玩家 2 的输入仍没到。等到包来再走，另一个玩家也得等。永远沿用上一次输入，又可能让松开的射击键一直生效。Fighting 采用固定时钟，每个席位每帧必须选出一条命令，再一起推进世界。
 
-```text
-一直等：输入最完整，但一个玩家的网络抖动会卡住整局
-立即空输入：服务端不停，但角色可能在一次丢包后突然刹车
-沿用上一帧：短暂丢包更平滑，但“松开按键”丢失时会多走几帧
-```
-
-实时权威服务器通常不能无限等待。它必须按固定节奏给每个玩家选出一个本 tick 命令，推进唯一权威世界，再让客户端通过 State 校正预测误差。`Fighting` 的当前策略是：优先使用精确 tick 输入；缺失时最多沿用最近实际执行输入 6 tick；再缺失就使用空输入。
-
-这个选择看起来只是一个 `if`，实际上连接着输入校验、环形缓冲、固定帧、UDP 冗余、客户端回滚和断线重置。本文以当前 `AuthoritativeServer` 实现为依据，解释服务端为何不能等待、不能盲信，也不能让 Hold Last 无限持续。
-
-项目使用 **C++20、CMake 3.20+、UDP 和 libevent**。文中的人数、窗口和发包频率属于当前版本实现，不是 Rollback Netcode 的固定标准。
+这篇从 `lab_server` 入口跟到 [ServerRuntime](https://github.com/ChutianDuan/Fighting/blob/811babc1de3350f79fbf0b53200849de3b8d99e2/src/session/ServerRuntime.cpp) 和 [RoomServer](https://github.com/ChutianDuan/Fighting/blob/811babc1de3350f79fbf0b53200849de3b8d99e2/src/session/RoomServer.cpp)。当前 v7 用单个 libevent 线程管理房间和网络，文件录制交给单独的写线程。可配合[快照调度演示](/projects/fighting/#fight-server)观察。
 
 ## 1. “服务端权威”到底意味着相信什么？
 
-权威服务器（authoritative server）并不等于“客户端发什么都照做”。客户端只提交操作意图：
+客户端发送带 tick 的移动方向和按键。坐标、碰墙、子弹命中、冷却和伤害由 `World::Step` 算出来。权威端要回答的是“这一帧采用哪两条输入”。网络线程看到的最后两个包，未必正好对应要推进的帧。
 
-```cpp
-struct InputCmd {
-    Tick tick;
-    std::uint16_t buttons;
-    std::int8_t moveX;
-    std::int8_t moveY;
-};
-```
+### 1.1 房间、对局和席位
 
-最终位置、碰撞、生命值、攻击命中和子弹状态全部由服务端的 `World::Step` 计算。客户端若直接上传 `x = 1000` 或 `hp = 9999`，协议根本不应把这些结果当成输入。
+初始 `Hello` 指定房号。第一席收到等待态 `Welcome`，这时世界停在已完成的第 0 帧。第二席进入后，服务端分配新的对局号，为双方清空输入状态，发送运行态 `Welcome`。第 1 帧开始消费输入。房间号可以复用，对局号用于区分前后两局。
 
-但“只接收输入”也不代表输入天然可信。服务端仍需验证：
+普通包必须匹配服务实例、房间、会话、玩家、对局、连接代次和来源。恢复连接时，新的握手可以改变地址并推进代次，晚到的旧包无法继续控制角色。这样能保留席位，又能避免把上一条连接的操作接进新会话。
 
-- session、match 和 player 是否属于当前连接；
-- tick 是否落在允许的过去/未来窗口；
-- 命令数量与包头声明是否一致；
-- `moveX/moveY` 是否为 `-1/0/1`；
-- buttons 是否只包含已定义位；
-- 单连接发包速率是否超过限制。
+### 1.2 从收到数据报到写入输入环
 
-权威性的准确含义是：服务端决定哪些输入有效，并由自己的状态机计算最终结果。
+以房间的下一帧为基准，先验证整批命令在 −8 到 +32 的窗口内、帧号连续降序，再做每席每秒 240 包限流。限流先于重复和迟到分支。立即丢掉重复的最新序号。迟到不超过 64 个序号的旧包只允许补未执行的空洞，不能刷新 ACK 和席位活动时间。
+
+每席有 64 个输入槽。命令写入 `tick % 64`，读取时核对槽中完整帧号，防止旧输入在编号复用后重新生效。过去帧随冗余包到达很正常，但它们没有资格修改已完成的权威结果。详见[输入包的一帧之差](/notes/实时竞技游戏开发/网络/)。
 
 ## 2. 为什么不能等到所有输入都到齐再推进？
 
-如果每 tick 都等待最慢玩家，服务端帧率就不再由 60 Hz 定时器决定，而由最差网络决定：
+假设 P2 在第 499 帧向右跑，之后短暂丢包。`Peer::TakeInput` 按下表选择。
 
-```text
-tick 500: P1 ✓  P2 ✓  → 推进
-tick 501: P1 ✓  P2 …  → 全局停住
-tick 502: 无法开始
-```
+| 当前帧 | 实际选择 | 最近一次真实输入 |
+| --- | --- | --- |
+| 499 | 使用缓冲中恰好对应的输入 | 更新为 499 |
+| 500–505 | 复制 499 的命令，改成当前帧号 | 仍为 499 |
+| 506 | 中性输入 | 仍为 499 |
+| 507 收到新命令 | 采用 507 的输入 | 更新为 507 |
 
-这种 lockstep（锁步）可以配合输入延迟、超时和严格同步策略使用，但它会把网络抖动直接转化为所有玩家的停顿。`Fighting` 选择持续权威推进，把缺输入解释成一种明确策略，再由客户端预测与回滚隐藏大部分延迟。
+六帧约为 100 ms。短时保持能减少移动突然停下的次数，也会延后松键。如果玩家本来想停火，沿用旧命令就可能让这一帧仍有射击意图。是否真的产生弹道，还要看冷却和地图约束。
 
-每个服务端 tick 都必须为所有玩家构造同一 tick 的命令数组：
+保持命令只改本次要执行的帧号。如果误把它也登记为新的真实输入，下一帧与“最近一次输入”始终只差 1，六帧上限就失去了作用。
 
-```text
-玩家 1：Exact / Hold Last / Default
-玩家 2：Exact / Hold Last / Default
-                ↓
-        World::Step(commands, 1/60)
-```
+## 3. 一段可运行的 Hold Last 示例
 
-只要策略是确定的，同一权威输入序列就能产生同一权威历史。客户端可能预测不同，但没有权力改写已经推进的服务端世界。
-
-## 3. 最小可运行版本：输入丢失后，何时停止 Hold？
-
-下面实现一个只有一名玩家的一维权威服务器。为了让输出简短，示例将 Hold 窗口设为 2 tick；`Fighting` 当前源码使用 6 tick。
-
-程序还会提交一个过度超前的 tick 和非法方向，验证它们在进入环形缓冲前被拒绝。
+为了看清边界，把保持窗口缩为两帧，用单人、单轴和 16 个环槽演示。代码从第 1 帧开始，省去会话与网络层，收包窗口也缩小了。它只实现输入选择策略。
 
 ```cpp
 #include <cassert>
@@ -131,7 +101,7 @@ struct SelectedInput {
     InputSource source = InputSource::Default;
 };
 
-class AuthoritativeServer {
+class SingleSeatDemo {
 public:
     bool Submit(const InputCmd& input) {
         constexpr std::int32_t pastWindow = 2;
@@ -144,7 +114,7 @@ public:
         if (input.axis < -1 || input.axis > 1) {
             return false;
         }
-        inputs_.Put(input);
+        if (distance >= 0) inputs_.Put(input);
         return true;
     }
 
@@ -174,7 +144,7 @@ private:
         return {{tick_, 0}, InputSource::Default};
     }
 
-    Tick tick_ = 0;
+    Tick tick_ = 1;
     int position_ = 0;
     InputBuffer inputs_{16};
     std::optional<InputCmd> lastApplied_;
@@ -182,11 +152,11 @@ private:
 };
 
 int main() {
-    AuthoritativeServer server;
+    SingleSeatDemo server;
 
-    assert(!server.Submit({100, 1}));  // 超出未来窗口
-    assert(!server.Submit({0, 2}));    // 非法方向
-    assert(server.Submit({0, 1}));
+    if (server.Submit({100, 1})) return 1;  // 超出未来窗口
+    if (server.Submit({1, 2})) return 1;    // 非法方向
+    if (!server.Submit({1, 1})) return 1;
 
     for (int i = 0; i < 4; ++i) {
         const SelectedInput selected = server.AdvanceOneTick();
@@ -199,7 +169,7 @@ int main() {
 }
 ```
 
-在 macOS 或 Linux 上使用 Clang 编译：
+把示例保存成下面命令中的源文件，用支持 C++20 的 Clang 编译。
 
 ```bash
 clang++ -std=c++20 -O2 -Wall -Wextra -Wpedantic \
@@ -207,230 +177,99 @@ clang++ -std=c++20 -O2 -Wall -Wextra -Wpedantic \
 ./authoritative_server
 ```
 
-预期输出：
+运行后可以核对这组输出。
 
 ```text
-tick=0 source=exact position=1
-tick=1 source=hold position=2
-tick=2 source=hold position=3
-tick=3 source=default position=3
+tick=1 source=exact position=1
+tick=2 source=hold position=2
+tick=3 source=hold position=3
+tick=4 source=default position=3
 ```
 
-tick 1、2 沿用 tick 0 的向右输入；到 tick 3，距离最近一次**实际收到并应用**的输入已经超过窗口，服务端切换为空输入。Hold 得到的派生命令不会刷新 `lastAppliedTick`，否则每次 Hold 都会延长下一次 Hold，窗口将永远不会结束。
+第 4 帧即使没有新输入也完成了推进。中性命令在这个简化模型中直接停止位移。实际世界有摩擦，清空方向键并不保证当帧速度立即归零。
 
-## 4. 输入选择为什么必须基于“最后精确输入”？
+## 4. 一个权威 tick 从定时器走到网络经历了什么？
 
-当前项目的 `GetCmdForTick` 只有在 `inputBuf.Get(tick)` 精确命中时才更新：
+### 4.1 1 ms 唤醒与 60 Hz 模拟
 
-```text
-lastApplied
-lastAppliedTick
-hasLastApplied
-```
+定时器每 1 ms 唤醒一次。`TickSchedule::Poll` 第一次调用记下时间起点，之后用 `epoch + (ticks + 1) / 60` 推出下一帧应开始的时刻。若每次都从“实际回调时间”再加一帧，某次回调迟到的时间就会积到后面的所有计划里。
 
-缺失帧生成的 held 命令只把 tick 改成当前值，不会写回 `lastAppliedTick`。因此 6 tick 窗口是相对于最后一次真实应用输入计算，而不是相对于上一次合成 Hold 计算。
+每次调用最多追赶 4 帧，积压保留到下次。这个上限保护事件循环，让收包仍有机会执行。停顿足够久时，积压仍要分多轮偿还，不能用一次大步长把多帧碰撞合在一起。
 
-这还解释了为什么不能简单使用“收到的最大 tick 输入”。客户端可能提前上传未来几帧，服务端当前 tick 缺失时，不能拿未来命令倒填现在；未来输入只能等到自己的 tick 被消费。
+### 4.2 用同一帧拆开工作与等待
 
-Hold Last 的优缺点与输入类型有关：
+一次推进先清理超时席位，再为运行中的房间取双方输入、执行模拟、通知录制观察器、组装本帧要发的快照。`ServerRuntime` 发完这些报文后结束本次工作计时。收包回调另记时间。
 
-| 丢失的输入 | Hold Last 的效果 |
-| --- | --- |
-| 持续按住方向 | 通常比立即停下更自然 |
-| 松开方向 | 可能多移动几帧 |
-| 单帧攻击边沿 | 可能漏掉攻击，或错误延续按钮状态 |
-| 断线 | 有限窗口后必须归零 |
+- **工作耗时**从开始推进算到发包结束。
+- **完成耗时**从原计划时刻算到发包结束，包含启动延迟。
+- 单帧超过 1/60 秒就越过对应预算。回头定位某次超期时，必须看同一帧的组成，不能把几个阶段的 P99 相加。
 
-因此它只是短时缺包策略，不是可靠输入协议。不同游戏甚至可能需要对“连续状态”和“单次边沿事件”采用不同缺失策略。
+在[同进程 Reactor 详细记录](https://github.com/ChutianDuan/Fighting/blob/811babc1de3350f79fbf0b53200849de3b8d99e2/docs/PERFORMANCE.md)中，256 房最慢的那次完成用了 8.741 ms。其中 6.522 ms 在等待，工作本身占 2.219 ms，工作里发送占 1.951 ms，模拟仅 0.041 ms。只盯着模拟函数做并行化，很难直接消掉这次等待。
 
-## 5. 输入为什么必须先校验，再写环形缓冲？
+## 5. 快照错峰为什么让 P50 变慢？
 
-环形缓冲使用：
+64 个房间，每房两席，模拟 60 Hz，普通快照 30 Hz。如果全在偶数 tick 发布，发包节奏就是 128、0、128、0。近半数 tick 不发快照，工作中位数自然很小。新房间开局时选当前负载较低的相位，平衡后约为每帧 64 包。
 
-```text
-index = tick % capacity
-```
+在同一份 v7 二进制下对照，[集中发送](https://github.com/ChutianDuan/Fighting/blob/811babc1de3350f79fbf0b53200849de3b8d99e2/docs/results/aligned.json)与[默认错峰](https://github.com/ChutianDuan/Fighting/blob/811babc1de3350f79fbf0b53200849de3b8d99e2/docs/results/capacity-v7.json)的工作 P50 从 0.0266 升至 0.2475 ms，P99 却从 0.5052 降至 0.2629 ms。每间房每两帧仍发一次。[调度测试](https://github.com/ChutianDuan/Fighting/blob/811babc1de3350f79fbf0b53200849de3b8d99e2/tests/room_tests.cpp)额外检查每房快照总数和最终世界哈希。这样才能排除“少发一半快照，所以快了”的解释。
 
-一个恶意或损坏的超远 tick 可以与正常 tick 落入同一槽位。如果先 `Put` 再检查窗口，它可能覆盖即将使用的合法输入。当前 `ValidateGameplayInput` 会在遍历全部命令并确认整个包有效后，才把命令写入各连接的 `InputBuffer`。
+这是同进程 Reactor 的服务端推进与发送，真实 IPv4 回环，预热 5 秒后采样 30 秒，三轮各自分位数取中位数。切到客户端录制订阅后，每个订阅席位都需要 60 Hz，不能继续套用普通发布的峰值。
 
-当前校验边界为：
+## 6. 为什么专门测一次 150 ms 停顿？
 
-| 项目 | 当前值 |
-| --- | ---: |
-| 最旧可接收输入 | 相对服务端 tick 为 `-8` |
-| 最大 input lead | 相对服务端 tick 为 `+12` |
-| 单包最大命令数 | 8 |
-| 每连接每秒最大包数 | 240 |
-| moveX/moveY | `-1`、`0`、`1` |
-| buttons | 仅定义的移动、跳跃、攻击位 |
+把机器人移到另一个进程，正式服务端开启 `--metrics`。从启动到退出计时，包含握手，不丢弃预热。三组都测三轮，工作 P99 和完成 P99 分别取三轮中位数。
 
-这些数值是 Demo 的防御边界，不是完整安全方案。固定窗口计数器不能替代全局容量控制、IP/会话级限流、认证、带宽预算和 DDoS 防护。
+| 独立服务端 | 每轮 | 工作 P99 | 完成 P99 | 每轮完成超期 |
+| --- | ---: | ---: | ---: | ---: |
+| [64 房](https://github.com/ChutianDuan/Fighting/blob/811babc1de3350f79fbf0b53200849de3b8d99e2/docs/results/process64.json) | 30 秒 | 0.284 ms | 1.245 ms | 0 / 1,800 |
+| [256 房](https://github.com/ChutianDuan/Fighting/blob/811babc1de3350f79fbf0b53200849de3b8d99e2/docs/results/process256.json) | 30 秒 | 0.960 ms | 1.855 ms | 0 / 1,800 |
+| [64 房，中途暂停 150 ms](https://github.com/ChutianDuan/Fighting/blob/811babc1de3350f79fbf0b53200849de3b8d99e2/docs/results/pause.json) | 10 秒 | 0.276 ms | 52.054 ms | 9 / 600 |
 
-还要注意：当前服务端**不做历史回滚**。处于过去窗口但已经错过权威推进的输入，即使因冗余包再次到达，也不会改写过去的 `World`；它可能进入缓冲，但对应 tick 不会再次被消费。过去窗口主要容纳网络冗余与边界抖动，不能理解成“服务端会补算迟到输入”。
+报告在 Apple M5、16 GiB、Darwin arm64、AppleClang 21 Release 上运行。每房两个机器人，输入 60 Hz，普通快照 30 Hz，本机 IPv4 回环，关闭录制。默认允许 64 个房间，256 是调高配置后验证过的一档。表中的零超期只对应报告采样的三轮，主机负载和调度等待都会改变下一轮的结果，不能据此推算公网容量。
 
-## 6. ClientConn 为什么不能只用 UDP 地址标识？
+故障注入只暂停测试新启动的服务端，机器人继续发送。进程恢复后，每次推进仍很快，却已经错过了九个帧预算。如果监控只报工作 P99，就很难发现这个停顿。
 
-当前 `ClientConn` 保存地址、随机 `sessionId`、玩家槽位、输入缓冲、最近应用输入、最后活跃时间、速率窗口和序号统计。
+### 6.1 同一台机器复跑，超期次数也会变化
 
-新客户端以空命令 Input 作为 hello：
+2026-12-29 整理笔记时，用 [811babc 的源码](https://github.com/ChutianDuan/Fighting/blob/811babc1de3350f79fbf0b53200849de3b8d99e2/tools/run_process_test.py)重新编译，按上面的独立进程条件各跑三轮。机器也是 10 核 Apple M5、16 GiB、Darwin 27.3 arm64，AppleClang 21 Release。下面保留**这次复测的逐轮计数**，与前表的原报告分开。
 
-```text
-sessionId = 0 且 cmds 为空
-          ↓
-创建随机非零 sessionId
-          ↓
-分配空闲 player slot
-```
+| 复测场景 | 服务端 tick 数（按轮） | 完成超期（按轮） | 三轮权威核对 / 分叉 |
+| --- | --- | --- | --- |
+| 64 房，30 秒 | 1800、1800、1800 | 0、0、0 | 172,800 / 0 |
+| 256 房，30 秒 | 1801、1800、1800 | 1、0、0 | 691,200 / 0 |
+| 64 房，10 秒，暂停 150 ms | 600、600、600 | 8、8、9 | 56,832 / 0 |
 
-后续包优先按 session 查找连接；服务端也保留按地址找回既有 hello 的路径。相比只用 `addr.Key()`，session 能更清楚地区分连接身份，并为地址变化留出空间。
+256 房首轮最慢完成 26.631 ms，出现一次超期。独立进程从启动统计到退出，第一轮实际采了 1,801 帧。保留这个分母，才能看清超期在第几轮出现。三组都没有出现同帧权威分叉，说明这次有一帧迟到了，但两端对已经完成的结果仍然一致。
 
-当前实现会在包成功解码、关联到连接并通过速率限制后更新 `client.addr` 与 `lastHeardSec`，这一步发生在 gameplay 身份和命令字段验证之前。它允许客户端地址变化，但也意味着只要知道 sessionId，就可能用一个随后验证失败的包改变回复地址或延长连接存活。随机 session ID 仍不是完整身份认证：它提供难猜的会话标识，不自动提供加密、消息认证、密钥协商或防中间人能力。公网服务应先验证认证标签和对局字段，再提交地址迁移与活跃时间更新。
+## 7. 录制如何影响一局仍在进行的对战？
 
-当前固定两个玩家槽位，第三个新会话在无法分配 slot 时会被移除。扩展多人不能只修改 `kMaxPlayers`，还要检查包内计数字段、World 玩家数量、State 带宽、客户端渲染和压力测试。
+### 7.1 服务端直接写盘
 
-## 7. Start 为什么能重发，`kStartDelayTicks` 又是不是倒计时？
+要复现第 500 帧，必须保存服务器最后选中的两条命令。只录网络上收到过什么，就得再猜一次包到达时与模拟时钟的相对顺序。
 
-当在线人数达到 2，`MaybeStartMatch` 会递增 `matchId`，把服务端 tick 设置为 30，并立即标记 started，然后向双方发送 Start。
+64 房实际写盘对照里，复用 JSON 对象把工作 P99 从 0.9035 降到 0.5110 ms，最慢一次录制阶段却仍有 21.410 ms。改为后台单写线程后，Reactor 只复制和入队，该阶段最慢 0.035 ms。后台仍需写盘，峰值 RSS 中位数增加约 2.08 MiB，关服最后三轮分别等待 6.05、16.98、26.50 ms。采样条件与错峰实验一致，额外开启服务端文件写入。参见[录制对照与来源](/projects/fighting/#fight-record)。
 
-所以当前 `kStartDelayTicks = 30` 更准确地说是“本局起始 tick 编号偏移”，不是服务端等待半秒后才开始推进的墙钟倒计时。客户端收到 Start 后把自己的下一 tick 对齐到该编号。
+所有房间共用容量 4,096 的事件队列。文件先写成 `.part`，成功收尾才改名为 `.jsonl`。队列溢出时宁可留下未完成文件，也不能把缺帧录像交给回放工具。[过载测试](https://github.com/ChutianDuan/Fighting/blob/811babc1de3350f79fbf0b53200849de3b8d99e2/tests/replay_tests.cpp)故意把队列缩到两个槽并阻塞写线程，同时验证两房仍各推进 120 帧。
 
-Start 包包含：
+### 7.2 客户端请求录制附帧
 
-- session、match、player 与总玩家数；
-- `startTick`；
-- 迷宫 seed、宽高和完整权威网格。
+这条路径有单独的连续确认 `recordAck`。服务端留 240 帧环形历史，每包最多补两帧。若需求已经超过历史范围，客户端从还找得到的权威状态另起一段。它不会在丢失的部分填入本地预测，也不能拿这组接收测试来说明磁盘吞吐。
 
-如果 Start 丢失，客户端继续发送空 hello；已开局服务端会再次返回该连接的 Start。这个流程依赖重复 Start 对客户端保持幂等，不能让同一个 match 的重发反复重置已经运行的客户端。
+## 8. 房间什么时候才能回收？
 
-## 8. 一个权威 tick 从定时器走到网络经历了什么？
+超过 10 秒没有有效活动，服务端清掉超时席位，结束旧局，通知留守一方并重建帧 0 的世界。即使 `End` 丢失，留下的客户端也会在没有有效回复时重新握手。两席都空后，从第一次观察到空房起再保留 30 秒才移除。
 
-`apps/server_main.cpp` 只负责事件循环和 UDP 适配，核心对局状态在可测试的 `AuthoritativeServer` 中：
-
-```text
-libevent OnTick
-    ↓ 累积真实 elapsed，单帧最多计入 0.25 秒
-ExpireClients(now)
-    ↓
-while accumulator >= 1/60:
-    AuthoritativeServer::AdvanceOneTick()
-        ↓
-    每个玩家 GetCmdForTick
-        ↓
-    World::Step(commands, 1/60)
-        ↓
-    Snapshot + Hasher::Hash
-        ↓
-    ACK 每 tick / State 每 2 tick
-        ↓
-    tick++
-```
-
-ACK 和 State 的职责不同：
-
-| 包 | 频率 | 主要用途 |
-| --- | --- | --- |
-| ACK | 每 tick | 告知处理进度、最新输入 tick、seq 和收包统计、当前 hash |
-| State | 每 2 tick | 提供可恢复的玩家/弹道权威快照与 hash |
-
-State 为玩家和弹道使用毫米整数表示，减少带宽并让网络状态 hash 有稳定量化边界。完整迷宫在 Start 中发送，周期 State 只携带 maze seed；客户端必须保留同一局的权威网格才能还原完整快照。
-
-`while` 追帧能在事件循环略有抖动时保持平均 60 Hz，但暂停过久后一次推进太多 tick 仍可能让循环持续饥饿。当前代码限制单次累计真实时间为 0.25 秒，却没有另设单回调最大推进 tick 数；生产环境应监控事件循环延迟，并决定是限制追帧、降级还是终止异常对局。
-
-## 9. 玩家超时后，为什么要重置整局？
-
-当前连接的 `lastHeardSec` 超过 10 秒没有更新就会过期。按照现有处理顺序，它表示“没有通过解码、连接关联和速率限制的 InputPacket”，不严格等于“没有合法 gameplay 输入”。若过期玩家属于正在运行的比赛，服务端会：
-
-1. 清除其 player slot 与连接；
-2. 向剩余玩家发送 Reset；
-3. 停止当前比赛并把 tick 归零；
-4. 重建权威 World 与迷宫；
-5. 清空仍在线连接的输入、Hold 和序号统计；
-6. 等待新玩家补位，再使用递增的 matchId 开局。
-
-为什么不让剩余玩家继续？因为当前 Demo 的 World、协议和客户端都围绕固定两人对局设计。重置比临时改变玩家数更简单，也避免断线玩家残留输入或状态继续影响比赛。
-
-Reset 同样走 UDP，可能丢失。服务端在未 started 状态收到旧场次 gameplay Input 时会回复 Reset，客户端继续发送旧输入也能再次获得回退信号。这是一种可重试状态机，而不是“发一次控制包就假设一定收到”。
-
-## 10. 服务端实现最容易踩哪些坑？
-
-### 10.1 把 `lastInputTick` 当成已应用进度
-
-`lastInputTick` 是收到过的最大输入 tick；`lastAppliedTick` 是最近真正用于模拟的精确输入 tick。未来输入可以先收到但尚未执行，两者不能混用。ACK 需要分别表达处理进度和接收进度。
-
-### 10.2 让 Hold 命令刷新 Hold 窗口
-
-这样会形成无限 Hold，断线玩家永久移动。只有精确命中当前 tick 的真实输入才能更新基线。
-
-### 10.3 把 ACK 当作权威快照
-
-ACK 的 hash 可以帮助对账，但没有完整玩家、弹道等恢复数据。客户端知道 hash 不同后，仍需要 State 才能 restore/replay。
-
-### 10.4 只校验 packet header，不校验业务字段
-
-长度与 magic/version 正确不代表 move、buttons、身份和 tick 合法。网络解码与业务验证是两层边界。
-
-### 10.5 只同步迷宫 seed
-
-`std::shuffle` 和标准随机设施的结果不保证在所有标准库实现间形成跨平台协议。当前项目在 Start 中发送完整迷宫网格是更稳妥的权威做法，seed 主要用于标识和诊断。
-
-### 10.6 认为服务端权威就不需要测试客户端异常
-
-真正需要测试的正是重复、乱序、超前 tick、非法按钮、Start/Reset 丢失、超时补位和序号回绕。正常客户端路径不能证明服务器在异常输入下仍保持状态边界。
-
-## 11. 怎样验证服务端策略而不是只验证“能启动”？
-
-当前项目把权威逻辑从 `server_main.cpp` 抽成 `AuthoritativeServer`，使测试不必真的打开端口。基础测试可以直接构造数据报并检查返回的 `OutboundDatagram`；真实 socket 行为再交给 loopback 集成测试。
-
-建议至少覆盖：
-
-- 精确输入、连续缺失直到 Hold 窗口结束；
-- 同 tick 冗余覆盖与环形槽位 tick 校验；
-- 过去 `-8`、未来 `+12` 两侧的边界值和越界值；
-- 非法 move、buttons、count 与 newestTick；
-- 重复/乱序 seq 对统计的影响；
-- Start 丢失后的 hello 重发；
-- 运行中玩家超时、Reset 重试与新 matchId；
-- tick 回绕附近的先后判断；
-- 每 2 tick State 和每 tick ACK 的输出节奏。
-
-项目依赖准备完成后，可在项目根目录构建并跳过长性能套件运行短测试：
+复现时建议先跑房间、调度和对局回放测试，再用独立进程注入停顿。下面的测试会启动临时本机回环服务，输出放在构建目录。
 
 ```bash
-cmake -S . -B build
-cmake --build build
-ctest --test-dir build --output-on-failure \
-  -E lab_performance_standard
+bin=build/vcpkg-release
+ctest --test-dir "$bin" --output-on-failure -R '^lab_(room|schedule|replay)_tests$'
+"$bin/lab_lifecycle_tests" 1000
+for rooms in 64 256; do
+  python3 -B tools/run_process_test.py --build "$bin" --rooms "$rooms" \
+    --seconds 30 --repeat 3 --output "build/process$rooms.json"
+done
+python3 -B tools/run_process_test.py --build "$bin" --rooms 64 \
+  --seconds 10 --repeat 3 --pause-ms 150 --output build/pause.json
 ```
 
-完整性能结果不能用一次 Debug 运行下结论。应使用 Release 构建、固定输入、重复测量，并记录事件循环延迟、每 tick 模拟耗时、发包字节、输入缺失来源比例和 p95/p99。
-
-## 12. 什么时候适合这种持续推进的权威服务器？
-
-它适合实时动作游戏：服务端必须保持固定节奏，客户端能够预测和回滚，短时输入缺失允许用明确策略近似，最终由周期 State 收敛。
-
-如果每一步都必须获得所有参与者的明确同意、模拟无法回滚或错误输入替代会造成不可接受结果，带输入延迟的 lockstep、回合制提交或其他一致性协议可能更合适。Hold Last 不是通用分布式共识算法，它只是实时游戏在帧预算内的一种体验取舍。
-
-## 13. 总结：权威服务器的核心不是“永远正确收到输入”
-
-服务端无法保证每个 UDP 输入按时到达，但可以保证缺失时如何决策、哪些输入有资格进入世界，以及权威历史只由一条受控路径产生：
-
-1. 客户端提交意图，服务端验证身份、tick、数量和值域后才缓存。
-2. 每个固定 tick 都选择 Exact、有限 Hold Last 或 Default，不无限等待玩家。
-3. 只有精确输入更新 Hold 基线，迟到输入不会自动改写已经推进的权威历史。
-4. `World::Step` 是唯一权威推进入口，ACK 报进度，State 提供客户端恢复基线。
-5. session、match、Start 重发、超时 Reset 和测试共同构成对局生命周期。
-
-最直接的实践建议是为输入选择器单独记录来源计数：Exact、Hold、Default 各出现多少次。只看总丢包率无法回答玩家为何发生校正，而这三个计数可以直接连接网络质量、Hold 窗口和客户端 rollback 行为。
-
-## 14. 当前源码阅读入口
-
-以下路径相对于 `Fighting` 项目根目录：
-
-- `include/lab/server/AuthoritativeServer.h`：连接状态、校验窗口和服务端接口；
-- `src/server/AuthoritativeServer.cpp`：slot/session、输入验证、Hold、推进、Start/Reset；
-- `apps/server_main.cpp`：libevent、UDP 适配和 fixed timestep accumulator；
-- `include/lab/sim/InputBuffer.h`、`src/sim/InputBuffer.cpp`：按 tick 存储输入；
-- `src/sim/World.cpp`：权威世界推进；
-- `include/lab/net/Packets.h`、`src/net/NetCode.cpp`：Input、Ack、State、Start、Reset 编解码；
-- `tests/core_tests.cpp`：基础编解码、hash 和缓冲测试；
-- `tests/network_integration_tests.cpp`：真实 UDP loopback 对局生命周期验证。
+[完整测试流程](https://github.com/ChutianDuan/Fighting/blob/811babc1de3350f79fbf0b53200849de3b8d99e2/docs/TESTING.md)另列录制校验与长跑。要看超期后客户端怎样赶回当前进度，接着读[预测、重放与重新测时](/notes/实时竞技游戏开发/client/)。

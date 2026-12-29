@@ -45,23 +45,11 @@ projects:
     anchor: fighting-authoritative-server
     name: Fighting Netcode
     slogan:
-      - 本地先响应，
-      - 再按快照校正。
-    intro: 两人的对战由服务器按 60 Hz 推进。客户端先预测，收到权威快照后恢复状态，重放尚未确认的输入。
-    tags: [C++20, UDP, Rollback]
+      - 按键立即响应，
+      - 对局由服务器裁定。
+    intro: C++ 权威服务器按 60 Hz 推进双人对战。客户端先预测，收到快照后核对同一帧，按需回滚重放。
+    href: /projects/fighting/
     source: https://github.com/ChutianDuan/Fighting
-    revision: de293fd0c5e9e1b510d157157a401102fb72dade
-    reference: docs/UPGRADE_REPORT.md
-    referenceLabel: v6 升级验证
-    article: /notes/实时竞技游戏开发/fighting-netcode-项目知识笔记/
-    articleLabel: 同步机制笔记
-    notes:
-      - v6 协议按房间隔离对局。缺失输入最多沿用六帧，重连时服务端保留席位十秒，用连接代次排除旧报文。
-      - 服务端逐帧记录实际采用的输入，重连后分段保存。先在可复现的虚拟网络里检查丢包、乱序和回滚，再用真实 UDP 回环测调度开销。
-    figure: /assets/fighting/netcode-flow.svg
-    width: 480
-    height: 600
-    caption: 客户端预测、服务器确认与回滚重放。60 Hz 为逻辑时钟。
   - id: screw
     anchor: screw-metrology
     name: ScrewMetrology

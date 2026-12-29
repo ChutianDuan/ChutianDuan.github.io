@@ -1,0 +1,38 @@
+<%
+const { matrix, recovery, sources } = project;
+const count = (key, version = 'v7') => number(sum(matrix.map(r => r[version][key])));
+%>
+<section class="case-section" id="fight-recovery">
+  <%- include('heading', { section: 'fight-recovery', title: '快照正常，按键为何失效？' }) %>
+  <p class="section-lead">长延迟突然消失，客户端还按原来的往返时间估算提前量，输入可能超过服务端允许的未来 32 帧。下行快照照常更新，上行按键却进不了模拟。v7 结合超前提示与输入确认停滞重新测时。</p>
+  <div class="case-subsection">
+    <h3>延迟恢复正常后，检查双方的新输入</h3>
+    <%- include('table', {
+      caption: '同版开关对照 · 每档 10 种 RTT × 5 个种子，900 tick 后接 60 个健康 tick',
+      columns: ['提前上限', '关闭时失败', '开启时失败', '中性输入', '保持输入', '最慢恢复 (ms)'],
+      rows: recovery.map(r => [r.limit + ' 帧', r.off + ' / ' + r.trials, r.on + ' / ' + r.trials,
+        number(r.neutral), number(r.held), fixed(r.slowest)])
+    }) %>
+    <% const limit = recovery.at(-1); %>
+    <p class="case-prose">上限 <%= limit.limit %> 帧时，失败从 <%= limit.off %> 组降到 <strong><%= limit.on %> 组</strong>。启用恢复的所有样本在最后 12 帧里，两席都有新输入。高延迟期间仍会出现大量中性输入，所以这里验证的是链路恢复能力。</p>
+    <p class="experiment-note">往返 150–1,700 ms，丢包 5%、抖动 20 ms、乱序 2%、重复 1%。后三列只统计启用组，恢复时间取两席重新获得新输入的最慢值。<a href="<%= sources.control %>">关闭</a> · <a href="<%= sources.enabled %>">启用</a> · <a href="<%= sources.client %>">时钟反馈</a></p>
+  </div>
+  <div class="case-subsection" data-switch>
+    <div class="section-toolbar">
+      <h3>九组虚拟链路中的位置误差</h3>
+      <%- include('switcher', { label: '高亮指定往返时延', options: [50, 100, 150].map(t => [t, t + ' ms']) }) %>
+    </div>
+    <%- include('table', {
+      caption: '两客户端合计 · 同帧本机位置误差超过 0.5 mm 才算一次超阈值',
+      columns: ['RTT / 丢包', '超阈值 v6 → v7', 'v7 位置样本', '重放帧 v6 → v7', 'v7 权威比对 / 分叉'],
+      marks: matrix.map(r => r.rtt),
+      rows: matrix.map(r => [r.rtt + ' ms / ' + r.loss + '%', number(r.v6.corrections) + ' → ' + number(r.v7.corrections), number(r.v7.samples),
+        number(r.v6.replay) + ' → ' + number(r.v7.replay), number(r.v7.checks) + ' / ' + r.v7.mismatches])
+    }) %>
+    <div class="method-notes">
+      <p><strong>位置 P99 为零，也有偏差</strong>v7 在 <%= count('samples') %> 次位置采样里有 <%= count('corrections') %> 次超阈值，占比不足 1%。另做 <%= count('checks') %> 次同帧权威核对，分叉 <%= count('mismatches') %> 次。预测误差和权威分叉要分开看。</p>
+      <p><strong>跨版本看整体，同报文看重放</strong>重放总数从 <%= count('replay', 'v6') %> 降到 <%= count('replay') %> 帧。两个版本的发包量和随机抽样顺序也变了，要隔离逐字段比较的作用，可以回到<a href="#fight-prediction">同报文对照</a>。</p>
+    </div>
+    <p class="experiment-note">双向对称链路，种子 42，抖动 20 ms、乱序 2%、重复 1%。每组 3,000 tick，追加 60 个健康 tick。<a href="<%= sources.before %>">v6 矩阵</a> · <a href="<%= sources.after %>">v7 矩阵</a></p>
+  </div>
+</section>

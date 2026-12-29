@@ -1081,6 +1081,106 @@ html:has(.image-dialog[open]) { overflow: hidden; }
 .image-viewport:focus-visible { outline-offset: -2px; }
 .image-viewport img { display: block; flex: none; height: auto; margin: auto; max-width: none; }
 
+/* Fighting's frame columns are discrete ticks. Only the benchmark bars encode magnitudes. */
+.project-netcode { grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr); }
+.project-netcode h3 a { color: var(--ink); }
+.project-netcode .case-diagram { max-width: 100%; }
+.projects-page .project-netcode .case-diagram > a { border: 1px solid var(--line); padding: 0; }
+.netcode-case .case-hero h1 { font-size: clamp(2.8rem, 4.25vw, 3.7rem); }
+.netcode-trace { gap: 28px var(--column-gap); grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); margin-top: 28px; }
+.frame-analysis .project-numbers { margin-block: 20px; }
+.frame-trace { margin-top: 18px; }
+.frame-trace h3 { font-size: 1.18rem; }
+.frame-grid {
+  align-items: stretch;
+  display: grid;
+  font-size: .9rem;
+  gap: 4px;
+  grid-template-columns: max-content repeat(var(--lead), minmax(0, 1fr)) minmax(0, 1fr);
+  margin-top: 10px;
+  text-align: center;
+}
+.frame-grid > * { align-content: center; min-height: 44px; }
+.frame-grid span { padding-right: 10px; text-align: left; }
+.frame-grid b { color: var(--ink); font-family: var(--mono); }
+.frame-grid i { background: var(--soft); font-style: normal; }
+.frame-grid i[data-step] { background: #eaf1ff; color: var(--blue-dark); }
+.frame-grid .frame-retained { grid-column: span var(--lead); }
+.projects-page .frame-next { border-block: 1px solid var(--line); font-size: .9rem; margin-top: 12px; padding: 8px 12px; text-align: right; }
+.frame-grid i.is-current, .projects-page .frame-next.is-current { background: var(--blue); color: #fff; }
+.netcode-case .step-details { min-height: 88px; }
+.frame-trace .step-controls { margin-top: 14px; }
+.netcode-case .wire-pair, .netcode-case .load-plot, .send-trace {
+  display: grid;
+  font-variant-numeric: tabular-nums;
+  gap: 24px var(--column-gap);
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  margin-top: 28px;
+}
+.wire-pair h3, .wire-pair dl div, .load-plot h3, .load-plot p {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: space-between;
+}
+.wire-pair h3 span, .wire-pair dd { font: .94rem var(--mono); }
+.wire-pair h3 strong { color: var(--blue); font-size: 1.3rem; }
+.wire-pair p, .send-trace p { font-size: .92rem; }
+.wire-bar { display: flex; height: 26px; margin: 16px 0 12px; }
+.wire-bar i { background: var(--ink); }
+.wire-bar i:nth-child(2) { background: #8995a7; }
+.wire-bar i:nth-child(3) { background: #b2ceff; }
+.wire-bar i:nth-child(4) { background: var(--blue); }
+.wire-pair dl div { border-bottom: 1px solid var(--line); font-size: .92rem; padding: 6px 0; }
+.netcode-case .load-plot { gap: 24px 36px; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.load-plot h3 { border-bottom: 1px solid var(--line); font-size: 1.12rem; padding-bottom: 8px; }
+.load-plot h3 span { color: var(--blue-dark); font-size: .96rem; }
+.load-plot p { font: .88rem/1.35 var(--mono); margin: 15px 0 6px; }
+.load-plot b { color: var(--ink); font-weight: 600; }
+.load-plot div[aria-hidden] { background: var(--soft); }
+.load-plot i { background: #8693a5; display: block; height: 10px; }
+.load-plot div:last-child > i, .send-trace i { background: var(--blue); }
+.netcode-case .send-trace { align-items: center; background: var(--soft); margin-top: 20px; padding: 24px 32px; }
+.send-trace ol { display: flex; gap: 8px; justify-content: space-between; }
+.send-trace li { display: flex; flex: 1; flex-direction: column; font: .86rem/1.6 var(--mono); justify-content: end; text-align: center; }
+.send-trace b { color: var(--blue-dark); }
+.send-trace span { border-top: 1px solid #a1aec2; padding-top: 4px; }
+.netcode-case .method-notes + p { margin-top: 18px; }
+/* Keep the experiment conditions readable while scrolling numeric columns. */
+.netcode-case .results-wrap { container-type: inline-size; }
+.post-body .netcode-case .results-table caption {
+  left: 0;
+  max-width: 100cqi;
+  position: sticky;
+  white-space: normal;
+}
+@media (max-width: 900px) {
+  .netcode-case .send-trace { grid-template-columns: 1fr; }
+  .netcode-case .load-plot { column-gap: 16px; }
+}
+@media (max-width: 720px) {
+  .netcode-case .case-subsection { margin-top: 32px; }
+  .netcode-case .wire-pair, .netcode-case .load-plot { grid-template-columns: 1fr; margin-top: 20px; }
+  .netcode-case .choices button { flex: auto; font-size: .86rem; padding-inline: 9px; }
+  .netcode-case .send-trace { padding: 18px 12px; }
+  .netcode-case .results-table caption::after {
+    color: var(--muted);
+    content: "横向滑动查看各列 →";
+    display: block;
+    font-size: .78rem;
+    font-weight: 500;
+    margin-top: 4px;
+  }
+  .send-trace ol { gap: 4px; }
+  .send-trace li { font-size: .77rem; }
+  .frame-grid { font-size: clamp(.73rem,3.4vw,.9rem); gap: 2px; }
+  .frame-grid span { padding-right: 4px; }
+  .frame-grid > * { min-height: 44px; }
+  .netcode-case .step-controls button { padding-inline: 8px; }
+  .netcode-case .step-controls [data-position] { margin-left: 2px; }
+}
+
 @media (max-width: 1120px) {
   .projects-page-heading { align-items: flex-start; flex-direction: column; }
   .case-split, .journal { grid-template-columns: repeat(2,minmax(0,1fr)); }

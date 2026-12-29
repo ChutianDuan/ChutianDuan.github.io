@@ -13,11 +13,11 @@ const { homepagePage } = require('../scripts/homepage');
 delete global.hexo;
 
 const pages = (input = structuredClone(data)) => projectPages(input, render);
-const [index, vision, lab] = pages().map(page => page.data.content);
+const [index, vision, lab, game] = pages().map(page => page.data.content);
 
-test('directory and both studies are unique NexT pages, with no article sidebar or automatic TOC', () => {
+test('directory and all three studies are unique NexT pages, with no article sidebar or automatic TOC', () => {
   const output = pages();
-  assert.deepEqual(output.map(page => page.path), ['projects/index.html', 'projects/rk3588/index.html', 'projects/rag/index.html']);
+  assert.deepEqual(output.map(page => page.path), ['projects/index.html', 'projects/rk3588/index.html', 'projects/rag/index.html', 'projects/fighting/index.html']);
   for (const page of output) {
     assert.deepEqual(page.layout, ['page']);
     assert.equal(page.data.sidebar, false);
@@ -35,13 +35,13 @@ test('five stable project anchors and all deep links remain available without Ja
     assert.ok(index.includes(`id="${id}"`), id);
   }
   for (const evidence of ['socketpair', '背压', '回滚', '亚像素', 'CSV', 'Chronos Workspace']) assert.ok(index.includes(evidence), evidence);
-  for (const [key, html] of [['rk3588', vision], ['rag', lab]]) {
+  for (const [key, html] of [['rk3588', vision], ['rag', lab], ['fighting', game]]) {
     for (const [anchor] of data[key].sections) {
       assert.ok(index.includes(`href="/projects/${key}/#${anchor}"`));
       assert.ok(html.includes(`href="#${anchor}"`));
       assert.ok(html.includes(`class="case-section" id="${anchor}"`));
     }
-    const revision = data.measurements[key].revision;
+    const revision = (key === 'fighting' ? data.netcode : data.measurements[key]).revision;
     assert.match(revision, /^[a-f0-9]{40}$/);
     assert.ok(html.includes('/blob/' + revision + '/' + data[key].sources.diagram));
     assert.ok(html.includes('id="' + key + '-diagram"'));
@@ -93,9 +93,9 @@ test('project previews use the original diagrams with contextual screenshots ins
   assert.equal((vision.match(/id="rk3588-diagram"/g) || []).length, 1);
 });
 
-test('the public screenshots and both 4K diagrams are backed by local files with reserved image sizes', () => {
+test('the public screenshots and all project diagrams are backed by local files with reserved image sizes', () => {
   const assets = new Set();
-  for (const html of [index, vision, lab]) {
+  for (const html of [index, vision, lab, game]) {
     for (const [, file, width, height] of html.matchAll(/<img src="([^"]+)"[^>]*?width="(\d+)" height="(\d+)"/g)) {
       assert.equal(fs.existsSync(path.join(__dirname, '../source', file)), true, file);
       if (file.endsWith('.png')) {
@@ -110,10 +110,10 @@ test('the public screenshots and both 4K diagrams are backed by local files with
   }
   assert.equal((lab.match(/-mobile\.png" data-zoom data-caption=/g) || []).length, 3);
   assert.equal([...assets].filter(file => file.includes('/workbench/')).length, 10);
-  for (const key of ['rk3588', 'rag']) {
-    const { path: name, preview } = data[key].diagram;
+  for (const key of ['rk3588', 'rag', 'fighting']) {
+    const { path: name, preview, width, height } = data[key].diagram;
     const png = fs.readFileSync(path.join(__dirname, '../source', name + '.png'));
-    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [3840, 2160]);
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [width, height]);
     for (const size of [960, preview]) {
       const webp = fs.readFileSync(path.join(__dirname, '../source', name + '-' + size + '.webp'));
       assert.equal(webp.subarray(8, 12).toString(), 'WEBP');
@@ -180,8 +180,18 @@ test('measurements and revisions propagate across homepage, project index and ma
   rag.rankings.lora['Recall@1'] = 1400 / rag.queries;
   rk3588.revision = 'c'.repeat(40);
   rag.revision = 'd'.repeat(40);
-  const [directory, board, model] = pages(changed).map(page => page.data.content);
+  changed.netcode.revision = 'e'.repeat(40);
+  const load = changed.netcode.udp.find(row => row.rooms === 64);
+  load.v7.p99 = 2.345;
+  load.v7.payload = load.v6.payload / 4;
+  const [directory, board, model, server] = pages(changed).map(page => page.data.content);
   const home = homepagePage(changed, render).data.content;
+  for (const html of [home, directory, server]) {
+    assert.ok(html.includes('2.345 <small>ms'));
+    assert.ok(html.includes('75.0%'));
+    assert.ok(html.includes(changed.fighting.condition));
+    assert.ok(html.includes('/blob/' + changed.netcode.revision + '/docs/PERFORMANCE.md'));
+  }
   for (const html of [home, directory, board]) {
     assert.ok(html.includes('59.18'));
     assert.ok(html.includes(rk3588.revision));
@@ -193,6 +203,31 @@ test('measurements and revisions propagate across homepage, project index and ma
   }
 });
 
+test('Fighting separates its architecture, SDL state, replay evidence and workload boundaries', () => {
+  const { prediction, recovery, matrix, process: processes } = data.netcode;
+  assert.ok(index.includes('href="/assets/fighting/fighting-architecture.png" data-zoom'));
+  assert.doesNotMatch(index, /v7-(debug|arena)\.png|netcode-flow|UPGRADE_REPORT/);
+  assert.equal((game.match(/id="fighting-diagram"/g) || []).length, 1);
+  assert.match(game, /fighting-architecture-1672\.webp[\s\S]*v7-debug\.png[\s\S]*v7-arena\.png/);
+  assert.equal((game.match(/class="frame-trace"/g) || []).length, 2);
+  assert.equal((game.match(/class="send-trace"/g) || []).length, 3);
+  assert.equal((game.match(/class="load-plot"/g) || []).length, 4);
+  assert.equal((game.match(/<tr data-mark=/g) || []).length, matrix.length + 3);
+  assert.equal(prediction.actual, (prediction.total - prediction.hits) * prediction.lead);
+  assert.equal(prediction.forced, prediction.total * prediction.lead);
+  assert.deepEqual(recovery.map(r => [r.limit, r.off, r.on]), [[10,0,0],[28,0,0],[40,15,0],[56,20,0]]);
+  assert.equal(processes[1].rooms, 256);
+  assert.equal(processes[2].pause, 150);
+  for (const value of ['15,000', '3,395', '77.4%', '7.4104', '1.2129', '1.855', '52.054',
+    '1,209,024', '26,257', '26,281', '同进程 UDP 回环', '独立服务端', '最差完成超期率']) {
+    assert.ok(game.includes(value), value);
+  }
+  for (const sha of data.netcode.builds) assert.ok(game.includes('/tree/' + sha));
+  const changed = structuredClone(data);
+  changed.netcode.udp.pop();
+  assert.throws(() => pages(changed), /Missing 64-room UDP/);
+});
+
 test('missing metrics do not render zero bars or silently substitute a different experiment', () => {
   const changed = structuredClone(data);
   changed.measurements.rk3588.traffic.INT8.map50 = null;
@@ -202,6 +237,7 @@ test('missing metrics do not render zero bars or silently substitute a different
   changed.measurements.rag.rankings.base['MRR@10'] = null;
   changed.measurements.rag.rankings.base['Recall@1'] = null;
   changed.measurements.rag.training[1].loss[0] = null;
+  changed.netcode.udp.at(-1).v7.payload = null;
   for (const page of pages(changed).slice(1)) {
     assert.ok(page.data.content.includes('未测试'));
     assert.doesNotMatch(page.data.content, /NaN|Infinity|width:0\.00%|未测试%|未测试个百分点|mAP50 下降|开启 OSNet 后，共享模式|第一轮首位净增|损失从 /);

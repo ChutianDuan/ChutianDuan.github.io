@@ -2,19 +2,20 @@
   <a href="/">首页</a><a href="/projects/">项目</a><span aria-current="page"><%= project.id === rk.id ? 'VisionTrack' : project.name %></span>
   <a class="diagram-link" href="#<%= project.id %>-diagram">系统架构图<%- include('icon', { icon: 'down' }) %></a>
 </nav>
-<header class="case-hero" id="<%= project.id === rk.id ? 'rk-overview' : 'rag-overview' %>">
+<% const prefix = project.id === rk.id ? 'rk' : project.id; %>
+<header class="case-hero" id="<%= prefix %>-overview">
   <div>
-    <h1 id="<%= project.id === rk.id ? 'rk' : 'rag' %>-project-title"><%= project.name %></h1>
+    <h1 id="<%= prefix %>-project-title"><%= project.name %></h1>
     <p class="case-subtitle"><%= project.subtitle %></p>
     <p class="case-lead"><%= project.summary %></p>
-    <% if (project.id === rk.id) { %>
-    <%- include('stats', { item: rk }) %>
-    <%- include('actions', { item: rk, destination: '#rk-scheduling', action: '查看调度' }) %>
+    <% if (project.id !== rag.id) { %>
+    <%- include('stats', { item: project }) %>
+    <%- include('actions', { item: project, destination: project.id === rk.id ? '#rk-scheduling' : '#fight-prediction', action: project.id === rk.id ? '查看调度' : '逐帧看校正' }) %>
     <% } else { %>
     <%- include('actions', { item: rag, destination: '#rag-training', action: '查看训练曲线' }) %>
     <% } %>
   </div>
-  <% if (project.id === rk.id) { %>
+  <% if (project.id !== rag.id) { %>
   <%- include('diagram', { eager: true }) %>
   <% } else { %>
   <%- include('rankings') %>

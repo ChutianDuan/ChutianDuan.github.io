@@ -223,7 +223,7 @@ test('series footer and article index link selected fields directly to their cas
     .find(page => page.path === 'articles/index.html').data.content;
   assert.equal((index.match(/class="practice-link"/g) || []).length, 8);
   const withProjects = notebook.buildCatalog(posts, data.homepage.projects);
-  for (const [series, href] of [['RK3588', '/projects/rk3588/'], ['AI模型开发', '/projects/rag/']]) {
+  for (const [series, href] of [['RK3588', '/projects/rk3588/'], ['AI模型开发', '/projects/rag/'], ['实时竞技游戏开发', '/projects/fighting/']]) {
     const post = withProjects.groups.get(series)[0];
     const footer = notebook.seriesNavigation(post, withProjects);
     for (const html of [footer, index]) assert.ok(html.includes(`class="practice-link" href="${href}"`));

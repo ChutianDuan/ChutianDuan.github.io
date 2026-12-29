@@ -41,7 +41,7 @@ portfolio: true
       </a>
       <a class="portfolio-link-card" href="https://github.com/ChutianDuan/Fighting">
         <strong>Fighting Netcode</strong>
-        <span>客户端预测、服务器校正与输入重放的动作游戏同步 Demo。</span>
+        <span>C++20 双人对战服务器，含 UDP 同步、按需重放、异步录制和弱网实验。</span>
       </a>
       <a class="portfolio-link-card" href="https://github.com/ChutianDuan/ScrewMetrology">
         <strong>ScrewMetrology</strong>

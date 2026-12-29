@@ -45,7 +45,7 @@ const SERIES = [
     key: '实时竞技游戏开发',
     label: '实时竞技游戏开发',
     anchor: 'fighting-netcode',
-    description: '游戏模拟、UDP 输入传输、客户端预测、回滚校正与渲染。'
+    description: '双人对战的权威服务器、UDP 协议、预测校正、录制与渲染。'
   }
 ];
 
@@ -106,6 +106,7 @@ const NOTES = {
   netcode: '实时竞技游戏开发/Fighting Netcode 项目知识笔记.md',
   simulation: '实时竞技游戏开发/模拟.md',
   network: '实时竞技游戏开发/网络.md',
+  server: '实时竞技游戏开发/server.md',
   client: '实时竞技游戏开发/client.md',
   rendering: '实时竞技游戏开发/渲染.md'
 };
@@ -117,7 +118,7 @@ const LEARNING_PATHS = {
   'cpp-engineering': [['CMake', 'cmake'], ['CTest', 'ctest'], ['Sanitizer', 'sanitizer'], ['性能分析', 'performance'], ['容器部署', 'docker'], ['工业视觉', 'opencv']],
   'ai-model': [['数据构建', 'data'], ['LoRA', 'lora'], ['检索重排', 'retrieval'], ['Agent 引用', 'agent'], ['运行验收', 'acceptance']],
   'network-services': [['协议', 'protocol'], ['反向代理', 'proxy'], ['异步接口', 'async'], ['SSE', 'sse']],
-  'fighting-netcode': [['系统总览', 'netcode'], ['模拟', 'simulation'], ['网络', 'network'], ['客户端校正', 'client'], ['渲染', 'rendering']]
+  'fighting-netcode': [['系统总览', 'netcode'], ['模拟', 'simulation'], ['UDP 协议', 'network'], ['权威服务器', 'server'], ['预测校正', 'client'], ['渲染', 'rendering']]
 };
 
 const SERIES_PROJECTS = {
@@ -153,7 +154,12 @@ const CURATED_RELATED = {
   serving: ['streams', 'acceptance', 'router'],
   libevent: ['socket', 'pool', 'proxy'],
   onnx: ['inference', 'llm', 'benchmark'],
-  netcode: ['simulation', 'client', 'network'],
+  netcode: ['server', 'client', 'network'],
+  simulation: ['rendering', 'client', 'server'],
+  network: ['client', 'netcode', 'socket'],
+  server: ['network', 'libevent', 'netcode'],
+  client: ['network', 'simulation', 'netcode'],
+  rendering: ['simulation', 'server', 'netcode'],
   opencv: ['subpixel', 'tolerance', 'segmentation']
 };
 

@@ -1,0 +1,374 @@
+{
+  "revision": "811babc1de3350f79fbf0b53200849de3b8d99e2",
+  "builds": [
+    "de293fd0c5e9e1b510d157157a401102fb72dade",
+    "d1b9805363e2652ac224db6b2b1429c6a14e9765"
+  ],
+  "udp": [
+    {
+      "rooms": 1,
+      "v6": {
+        "p99": 0.22575,
+        "payload": 134000.73333333334,
+        "allocations": 1879296,
+        "rss": 12.4375,
+        "overrun": 0.0
+      },
+      "v7": {
+        "p99": 0.059875,
+        "payload": 20640.066666666666,
+        "allocations": 17917,
+        "rss": 12.140625,
+        "overrun": 0.0
+      }
+    },
+    {
+      "rooms": 16,
+      "v6": {
+        "p99": 3.001875,
+        "payload": 2153540.7333333334,
+        "allocations": 30214128,
+        "rss": 18.640625,
+        "overrun": 0.16666666666666666
+      },
+      "v7": {
+        "p99": 0.316,
+        "payload": 331957.2,
+        "allocations": 273896,
+        "rss": 15.71875,
+        "overrun": 0.0
+      }
+    },
+    {
+      "rooms": 64,
+      "v6": {
+        "p99": 7.410417,
+        "payload": 8603819.6,
+        "allocations": 120479415,
+        "rss": 42.65625,
+        "overrun": 0.16666666666666666
+      },
+      "v7": {
+        "p99": 1.212916,
+        "payload": 1324261.2,
+        "allocations": 1081630,
+        "rss": 26.03125,
+        "overrun": 0.0
+      }
+    }
+  ],
+  "process": [
+    {
+      "rooms": 64,
+      "pause": 0,
+      "seconds": 30,
+      "ticks": 1800,
+      "work": 0.284167,
+      "completion": 1.2445010006903745,
+      "maximum": 1.4530829980585576,
+      "misses": [
+        0,
+        0,
+        0
+      ],
+      "cpu": 5.3520596720955895,
+      "rss": 2.390625,
+      "checks": 172800,
+      "differences": 0
+    },
+    {
+      "rooms": 256,
+      "pause": 0,
+      "seconds": 30,
+      "ticks": 1800,
+      "work": 0.960125,
+      "completion": 1.855041334578799,
+      "maximum": 2.7645846679969375,
+      "misses": [
+        0,
+        0,
+        0
+      ],
+      "cpu": 18.273427183198013,
+      "rss": 2.953125,
+      "checks": 691200,
+      "differences": 0
+    },
+    {
+      "rooms": 64,
+      "pause": 150,
+      "seconds": 10,
+      "ticks": 600,
+      "work": 0.275792,
+      "completion": 52.053958666046256,
+      "maximum": 159.9673336673047,
+      "misses": [
+        9,
+        9,
+        9
+      ],
+      "cpu": 5.282391467046055,
+      "rss": 2.25,
+      "checks": 56800,
+      "differences": 0
+    }
+  ],
+  "phases": [
+    {
+      "peak": 128,
+      "p50": 0.026583,
+      "p99": 0.505208,
+      "payload": 1324791.6,
+      "frames": 0,
+      "gaps": 0
+    },
+    {
+      "peak": 64,
+      "p50": 0.2475,
+      "p99": 0.262875,
+      "payload": 1324261.2,
+      "frames": 0,
+      "gaps": 0
+    },
+    {
+      "peak": 128,
+      "p50": 0.551667,
+      "p99": 0.6025,
+      "payload": 2587470.933333333,
+      "frames": 691328,
+      "gaps": 0
+    }
+  ],
+  "disk": [
+    {
+      "p99": 0.903459,
+      "recordMax": 34.414297000000026,
+      "late": 0.1111111111111111,
+      "rss": 27.015625,
+      "files": 192,
+      "frames": 403008
+    },
+    {
+      "p99": 0.510958,
+      "recordMax": 21.410126999999996,
+      "late": 0.05555555555555555,
+      "rss": 27.296875,
+      "files": 192,
+      "frames": 403008
+    },
+    {
+      "p99": 0.28275,
+      "recordMax": 0.035418000000000005,
+      "late": 0.0,
+      "rss": 29.375,
+      "files": 192,
+      "frames": 403008
+    }
+  ],
+  "writer": {
+    "peak": 255,
+    "close": [
+      6.051709,
+      16.982041,
+      26.501459
+    ]
+  },
+  "micro": [
+    {
+      "input": 473,
+      "snapshot": 1282,
+      "rss": 266.625,
+      "open": 312.664375,
+      "verify": 939.744542
+    },
+    {
+      "input": 91,
+      "snapshot": 177,
+      "rss": 1.84375,
+      "open": 491.433125,
+      "verify": 513.586333
+    }
+  ],
+  "prediction": {
+    "total": 3000,
+    "lead": 5,
+    "hits": 2321,
+    "actual": 3395,
+    "forced": 15000
+  },
+  "matrix": [
+    {
+      "rtt": 50,
+      "loss": 0,
+      "v6": {
+        "corrections": 413,
+        "replay": 17438
+      },
+      "v7": {
+        "corrections": 3,
+        "replay": 5513,
+        "samples": 2985,
+        "checks": 2987,
+        "mismatches": 0
+      }
+    },
+    {
+      "rtt": 50,
+      "loss": 1,
+      "v6": {
+        "corrections": 413,
+        "replay": 17356
+      },
+      "v7": {
+        "corrections": 3,
+        "replay": 5521,
+        "samples": 2955,
+        "checks": 2957,
+        "mismatches": 0
+      }
+    },
+    {
+      "rtt": 50,
+      "loss": 5,
+      "v6": {
+        "corrections": 432,
+        "replay": 16724
+      },
+      "v7": {
+        "corrections": 3,
+        "replay": 5309,
+        "samples": 2840,
+        "checks": 2842,
+        "mismatches": 0
+      }
+    },
+    {
+      "rtt": 100,
+      "loss": 0,
+      "v6": {
+        "corrections": 440,
+        "replay": 25660
+      },
+      "v7": {
+        "corrections": 6,
+        "replay": 8183,
+        "samples": 2964,
+        "checks": 2967,
+        "mismatches": 0
+      }
+    },
+    {
+      "rtt": 100,
+      "loss": 1,
+      "v6": {
+        "corrections": 398,
+        "replay": 25485
+      },
+      "v7": {
+        "corrections": 7,
+        "replay": 8070,
+        "samples": 2945,
+        "checks": 2948,
+        "mismatches": 0
+      }
+    },
+    {
+      "rtt": 100,
+      "loss": 5,
+      "v6": {
+        "corrections": 327,
+        "replay": 24502
+      },
+      "v7": {
+        "corrections": 6,
+        "replay": 7808,
+        "samples": 2841,
+        "checks": 2844,
+        "mismatches": 0
+      }
+    },
+    {
+      "rtt": 150,
+      "loss": 0,
+      "v6": {
+        "corrections": 349,
+        "replay": 35028
+      },
+      "v7": {
+        "corrections": 12,
+        "replay": 11434,
+        "samples": 2963,
+        "checks": 2966,
+        "mismatches": 0
+      }
+    },
+    {
+      "rtt": 150,
+      "loss": 1,
+      "v6": {
+        "corrections": 361,
+        "replay": 34976
+      },
+      "v7": {
+        "corrections": 12,
+        "replay": 11268,
+        "samples": 2943,
+        "checks": 2946,
+        "mismatches": 0
+      }
+    },
+    {
+      "rtt": 150,
+      "loss": 5,
+      "v6": {
+        "corrections": 424,
+        "replay": 33668
+      },
+      "v7": {
+        "corrections": 12,
+        "replay": 10915,
+        "samples": 2821,
+        "checks": 2824,
+        "mismatches": 0
+      }
+    }
+  ],
+  "recovery": [
+    {
+      "limit": 10,
+      "trials": 50,
+      "off": 0,
+      "on": 0,
+      "neutral": 69466,
+      "held": 2301,
+      "slowest": 266.6666666666667
+    },
+    {
+      "limit": 28,
+      "trials": 50,
+      "off": 0,
+      "on": 0,
+      "neutral": 37109,
+      "held": 1921,
+      "slowest": 266.6666666666667
+    },
+    {
+      "limit": 40,
+      "trials": 50,
+      "off": 15,
+      "on": 0,
+      "neutral": 21507,
+      "held": 1892,
+      "slowest": 200.0
+    },
+    {
+      "limit": 56,
+      "trials": 50,
+      "off": 20,
+      "on": 0,
+      "neutral": 7055,
+      "held": 301,
+      "slowest": 133.33333333333334
+    }
+  ]
+}

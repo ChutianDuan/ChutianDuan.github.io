@@ -1,0 +1,70 @@
+<%
+const { process: runs, phases, disk, writer, micro, sources } = project;
+const pause = runs.find(r => r.pause);
+const schedules = [['even', '奇偶错峰', 1], ['burst', '集中发送', 0], ['full', '两席订阅录制', 2]];
+%>
+<section class="case-section" id="fight-server">
+  <%- include('heading', { section: 'fight-server', title: '每帧 16.67 ms，时间花在了哪里？' }) %>
+  <p class="section-lead">一个 libevent 线程负责房间与 UDP。1 ms 定时器唤醒它，再按起点和帧号计算实际到期的帧数。一次最多追 4 帧，欠下的帧留给下一次唤醒。</p>
+  <div data-switch class="case-subsection">
+    <div class="section-toolbar">
+      <h3>64 房间的快照发送节奏</h3>
+      <%- include('switcher', { label: '切换发送策略', options: schedules }) %>
+    </div>
+    <% schedules.forEach(([key, label, index]) => { const row = phases[index]; %>
+    <div class="send-trace" data-view="<%= key %>">
+      <div>
+        <h4><%= label %> · 峰值 <%= row.peak %> 包 / tick</h4>
+        <p>工作 P50 为 <%= fixed(row.p50, 4) %> ms，P99 为 <%= fixed(row.p99, 4) %> ms。</p>
+      </div>
+      <ol aria-label="稳态连续八帧的发送包数示意">
+        <% for (let tick = 0; tick < 8; tick++) { const count = key === 'burst' && tick % 2 ? 0 : row.peak; %>
+        <li><b><%= count %></b><i style="height:<%= count / 128 * 60 %>px"></i><span>T<%= tick ? '+' + tick : '' %></span></li>
+        <% } %>
+      </ol>
+    </div>
+    <% }); %>
+    <p class="experiment-note">柱高按发送规则绘制，起点选在集中发送帧。实际峰值取三轮最高值，排除握手响应。</p>
+    <%- include('table', {
+      caption: '同进程 Reactor · 服务端推进与发送，预热 5 秒，3 轮各 30 秒',
+      columns: ['策略', '峰值包数 / tick', '工作 P50 (ms)', '工作 P99 (ms)', '双向载荷 (MB/s)'],
+      marks: ['burst', 'even', 'full'],
+      rows: phases.map((r, i) => [['集中 30 Hz', '错峰 30 Hz', '订阅 60 Hz'][i], r.peak, fixed(r.p50, 4), fixed(r.p99, 4), fixed(r.payload / 1e6, 3)])
+    }) %>
+    <p class="case-prose">集中发送时，近半数帧没有快照要发。把奇偶房间错开，每个房间仍每两帧发一次。工作 P50 升高，P99 下降 <strong><%= reduction(phases[0].p99, phases[1].p99) %></strong>。两席都要录制时，每帧都要发，三轮收到 <%= number(phases[2].frames) %> 份连续附帧，缺口 <%= phases[2].gaps %> 处。这一组只接收和检查，未写文件。</p>
+    <p class="experiment-note"><a href="<%= sources.aligned %>">集中发送</a> · <a href="<%= sources.current %>">默认错峰</a> · <a href="<%= sources.subscribe %>">客户端订阅</a> · <a href="<%= sources.server %>">房间实现</a></p>
+  </div>
+  <div class="case-subsection">
+    <h3>把机器人移出进程，再让服务器停顿一次</h3>
+    <p class="case-prose">单独启动 <code>lab_server --metrics</code>。工作耗时从开始推进算起，完成耗时从计划帧时刻算起，会把调度等待也算进去。两列分别取分位数。</p>
+    <%- include('table', {
+      caption: '独立服务端 · IPv4 回环，3 轮从启动计时，包含握手，未剔除预热',
+      columns: ['房间 / 每轮', '工作 P99 (ms)', '完成 P99 (ms)', '最慢完成 (ms)', '超期次数 / 轮', 'CPU', '峰值 RSS (MiB)', '权威比对 / 分叉'],
+      rows: runs.map(r => [r.rooms + ' 房 · ' + r.seconds + ' s' + (r.pause ? ' 暂停' : ''), fixed(r.work, 3), fixed(r.completion, 3), fixed(r.maximum, 3),
+        r.misses.join(' / '), fixed(r.cpu) + '%', fixed(r.rss), number(r.checks) + ' / ' + r.differences])
+    }) %>
+    <div class="method-notes">
+      <p><strong>256 间房，512 个机器人</strong>CPU 按单个逻辑核计，内存只含服务进程。核对次数合计三轮。默认配置为 64 房，256 是这组实验覆盖的规模。<a href="<%= sources.process64 %>">64 房</a> · <a href="<%= sources.process256 %>">256 房</a></p>
+      <p><strong>主动暂停 <%= pause.pause %> ms</strong>64 房运行中暂停服务进程，工作 P99 仍只有 <%= fixed(pause.work, 3) %> ms，完成 P99 却升到 <%= fixed(pause.completion, 3) %> ms。每轮 <%= pause.ticks %> 帧里有 <%= pause.misses[0] %> 帧超期。<a href="<%= sources.pause %>">停顿样本</a> · <a href="<%= sources.serverNote %>">同机复测与逐轮超期</a></p>
+    </div>
+  </div>
+</section>
+
+<section class="case-section" id="fight-record">
+  <%- include('heading', { section: 'fight-record', title: '把写盘等待移出对战循环' }) %>
+  <p class="section-lead">复用 JSON 节点后，单次录制仍可能占用 <strong><%= fixed(disk[1].recordMax, 3) %> ms</strong>，超过一帧预算。现在 Reactor 只复制实际采用的输入和状态，后台单线程按顺序写文件。</p>
+  <%- include('table', {
+    caption: '64 房间 Reactor · 仅服务端写文件，预热 5 秒，3 轮各 30 秒',
+    columns: ['写入策略', '工作 P99 (ms)', '最慢录制阶段 (ms)', '最差完成超期率', '进程峰值 RSS (MiB)'],
+    rows: disk.map((d, i) => [['同步构造', '同步复用', '后台写入'][i], fixed(d.p99, 4), fixed(d.recordMax, 3), fixed(d.late, 3) + '%', fixed(d.rss)])
+  }) %>
+  <p class="experiment-note">后台版的录制阶段只计复制与入队。最慢值和超期率取三轮最差，其余取中位数。<a href="<%= sources.initial %>">同步构造</a> · <a href="<%= sources.sync %>">同步复用</a> · <a href="<%= sources.async %>">后台写入</a></p>
+  <div class="method-notes">
+    <p><strong>等待挪到了关服阶段</strong>整个服务共用 4,096 个队列槽，三轮最高占用 <%= writer.peak %> 个。峰值 RSS 比同步复用多 <%= fixed(disk[2].rss - disk[1].rss) %> MiB，关服还需等待 <%= fixed(Math.min(...writer.close)) %>–<%= fixed(Math.max(...writer.close)) %> ms。<a href="<%= sources.recorder %>">写线程实现</a></p>
+    <p><strong>缺帧的对局不发布</strong>完整写完才把临时文件改名为 JSONL。上表三种构建共重验 <%= number(sum(disk.map(d => d.files))) %> 份文件、<%= number(sum(disk.map(d => d.frames))) %> 帧，初测单独保留。<a href="<%= sources.verify %>">逐轮核对</a></p>
+  </div>
+  <div class="case-subsection">
+    <h3>回放也有代价</h3>
+    <p class="case-prose">读取同一份 60,000 帧 v6 对局，v7 先扫描文件，再逐帧还原。三轮峰值 RSS 中位数从 <%= fixed(micro[0].rss, 3) %> 降至 <%= fixed(micro[1].rss, 3) %> MiB，打开预检从 <%= fixed(micro[0].open) %> 增至 <%= fixed(micro[1].open) %> ms。文件更省内存，首次播放要等得更久。<a href="<%= sources.micro %>">读取微基准</a> · <a href="<%= sources.renderNote %>">回放与显示</a></p>
+  </div>
+</section>

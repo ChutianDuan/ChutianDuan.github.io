@@ -1,0 +1,69 @@
+<%
+const { sources, micro, udp, builds } = project;
+const packets = [
+  ['input', '输入包', '连续 4 帧输入，按新到旧发送', [['包头', 12], ['公共字段', 46], ['确认与条数', 5], ['4 条命令', 28]]],
+  ['snapshot', '完整快照', '15 × 15 地图，1 条弹道，无录制附帧', [['包头与公共字段', 58], ['地图', 35], ['动态状态与弹道', 83], ['附帧数', 1]]]
+];
+const metrics = [
+  ['p99', '工作 P99', 'ms', value => fixed(value, 4)],
+  ['payload', '双向载荷', 'B/s', value => number(Math.round(value))],
+  ['allocations', '分配次数', '次', number],
+  ['rss', '峰值 RSS', 'MiB', value => fixed(value)]
+];
+%>
+<section class="case-section" id="fight-wire">
+  <%- include('heading', { section: 'fight-wire', title: '保留完整快照，缩小每个数据报' }) %>
+  <p class="section-lead">一份快照即使丢了，下一份也能独立解码。v7 把 JSON 换成大端二进制，用一位表示一格墙体，仍保留坐标和速度的原始浮点位。代价是两端要一起升级。</p>
+  <div class="wire-pair">
+    <% packets.forEach(([key, title, condition, fields]) => { %>
+    <div>
+      <h3><%= title %><span><%= micro[0][key] %> → <strong><%= micro[1][key] %> B</strong></span></h3>
+      <p><%= condition %></p>
+      <div class="wire-bar" aria-hidden="true">
+        <% fields.forEach(([, length]) => { %><i style="flex:<%= length %>"></i><% }); %>
+      </div>
+      <dl><% fields.forEach(([field, length]) => { %><div><dt><%= field %></dt><dd><%= length %> B</dd></div><% }); %></dl>
+    </div>
+    <% }); %>
+  </div>
+  <p class="experiment-note">数字为同一构造样本的 v6 → v7 应用层字节数，色带按各自 v7 包长等比例划分。<a href="<%= sources.micro %>">编解码微基准</a> · <a href="<%= sources.protocol %>">字段与校验</a></p>
+  <div class="method-notes">
+    <p><strong>输入可以补，已经裁定的帧不能改</strong>客户端每次捎带最多 4 帧。晚到的旧包可以补未执行的空位。缺输入时最多沿用最近一次真实输入 6 帧，然后回到中性输入。</p>
+    <p><strong>三种进度各有用途</strong>State 的序号回显已收下的最新输入包，快照帧号指向已经完成的模拟，recordAck 确认连续录下的帧。<a href="<%= sources.networkNote %>">按字节拆解协议</a></p>
+  </div>
+</section>
+
+<section class="case-section" id="fight-bench" data-switch>
+  <%- include('heading', { section: 'fight-bench', title: '同负载下，v7 省了多少？' }) %>
+  <p class="section-lead">用相同的移动和射击脚本，在一个进程内通过真实 UDP 回环驱动双方。每轮包括机器人的预测、编解码、收发和服务端手动 Poll。<strong>64 房间组的两个版本每秒都处理了 7,680 条输入。</strong></p>
+  <%- include('switcher', { label: '选择版本对比指标', options: metrics }) %>
+  <% metrics.forEach(([key, label, unit, format]) => { %>
+  <div class="load-plot" data-view="<%= key %>">
+    <% udp.forEach(({ rooms, v6, v7 }) => { %>
+    <div>
+      <% const change = reduction(v6[key], v7[key]); %>
+      <h3><%= rooms %> 房间 <span><%= change === '未测试' ? change : '下降 ' + change %></span></h3>
+      <% [v6, v7].forEach((sample, i) => { %>
+      <p>v<%= i + 6 %> <b><%= Number.isFinite(sample[key]) ? format(sample[key]) + ' ' + unit : '未测试' %></b></p>
+      <% if (Number.isFinite(sample[key]) && v6[key] > 0) { %>
+      <div aria-hidden="true"><i style="width:<%= 100 * sample[key] / v6[key] %>%"></i></div>
+      <% } %>
+      <% }); %>
+    </div>
+    <% }); %>
+  </div>
+  <% }); %>
+  <p class="experiment-note">各组条长以该房间数的 v6 为 100%。这次对照同时改变了编解码、预测与调度，无法把全部收益归给单项优化。</p>
+  <%- include('table', {
+    caption: '同进程 UDP 回环 · 每轮 1,800 tick，双向载荷只计应用数据',
+    columns: ['房间 / 版本', '工作 P99 (ms)', '双向载荷 (B/s)', 'C++ 分配次数', '峰值 RSS (MiB)', '最差工作超时率'],
+    rows: udp.flatMap(row => ['v6', 'v7'].map(version => [
+      row.rooms + ' / ' + version, ...metrics.map(([key, , , format]) => Number.isFinite(row[version][key]) ? format(row[version][key]) : null), fixed(row[version].overrun, 3) + '%'
+    ]))
+  }) %>
+  <div class="method-notes">
+    <p><strong>机器与版本</strong>Apple M5，10 核、16 GiB，Darwin 27.3 arm64，AppleClang 21，C++20 Release。
+    <% builds.forEach((sha, i) => { %><a href="<%= project.source %>/tree/<%= sha %>">v<%= 6 + i %> · <%= sha.slice(0,7) %></a><%= i ? '。' : '，' %><% }); %></p>
+    <p><strong>采样与统计</strong>每房两席，60 Hz 模拟、30 Hz 快照，关闭录制。预热 5 秒后测 30 秒，取三轮各自统计量的中位数。工作超过 16.667 ms 计超时。<a href="<%= sources.old %>">v6 明细</a> · <a href="<%= sources.current %>">v7 明细</a></p>
+  </div>
+</section>

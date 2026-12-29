@@ -62,7 +62,7 @@ test('the RK cover and introduction describe pedestrian association before the d
   assert.match(panel, /查看专题[\s\S]*双路检测合计[\s\S]*双路同源 MJPEG 回放/);
 });
 
-test('both flagship panels share measurements and immutable sources, other projects use implementation details', () => {
+test('three case studies share measurements and immutable sources on the five-project homepage', () => {
   const changed = structuredClone(data);
   const rk = changed.measurements.rk3588;
   const rag = changed.measurements.rag;
@@ -74,9 +74,9 @@ test('both flagship panels share measurements and immutable sources, other proje
   for (const [id, key] of [['rk3588', 'pipeline'], ['rag', 'training']]) {
     assert.ok(output.includes('/blob/' + changed.measurements[id].revision + '/' + changed[id].sources[key]));
   }
-  assert.equal((output.match(/class="project-numbers"/g) || []).length, 2);
-  assert.equal((output.match(/class="experiment-note"/g) || []).length, 2);
-  assert.equal((output.match(/class="showcase-tags"/g) || []).length, 3);
+  assert.equal((output.match(/class="project-numbers"/g) || []).length, 3);
+  assert.equal((output.match(/class="experiment-note"/g) || []).length, 3);
+  assert.equal((output.match(/class="showcase-tags"/g) || []).length, 2);
   assert.equal((output.match(/fetchpriority="high"/g) || []).length, 1);
   assert.doesNotMatch(output, /\/ChutianDuan\/Repo\b|单路回放基准|查看详情/);
 });
