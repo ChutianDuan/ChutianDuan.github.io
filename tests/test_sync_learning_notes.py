@@ -1,6 +1,7 @@
 import contextlib
 import importlib.util
 import io
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -16,6 +17,87 @@ spec.loader.exec_module(sync)
 
 
 class SyncOrderTests(unittest.TestCase):
+    def test_numbered_cross_series_refresh_keeps_public_routes_and_dates(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            source, posts, assets = root / "source", root / "posts", root / "images"
+            guide = Path("Linux与C++工程化/00-工具链.md")
+            chapter = Path("现代C++实践/04-分配 实验.md")
+            for path in (guide, chapter):
+                (source / path).parent.mkdir(parents=True)
+            (source / guide).write_text(
+                "# 工具链\n\n[构造](../现代C++实践/04-分配%20实验.md#异常)\n"
+                "[文档](https://example.org/guide)\n", encoding="utf-8")
+            (source / chapter).write_text("# 内存\n\n## 异常\n", encoding="utf-8")
+            (posts / chapter).parent.mkdir(parents=True)
+            (posts / chapter).write_text(sync.render_front_matter(
+                "内存", "2026-01-01", ["学习", "原分类"], "/notes/legacy/01/", False, "原分类", 2.5
+            ).replace("updated: 2026-01-01", "updated: 2026-03-02") + "## 异常\n", encoding="utf-8")
+            argv = ["sync", "--source", str(source), "--posts", str(posts), "--assets", str(assets),
+                    "--include", str(guide), "--include", str(chapter)]
+            with patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(sync.main(), 0)
+            result = (posts / guide).read_text(encoding="utf-8")
+            self.assertIn("series_order: 0\n", result)
+            self.assertIn("[构造](/notes/legacy/01/#异常)", result)
+            self.assertIn("[文档](https://example.org/guide)", result)
+            current = (posts / chapter).read_text(encoding="utf-8")
+            for part in ["现代 C++ 实践", "series_order: 2.5", "date: 2026-01-01", "updated: 2026-03-02"]:
+                self.assertIn(part, current)
+            self.assertEqual(sync.filename_order(chapter), 4)
+            self.assertEqual(sync.filename_order(sync.VISION_EXAMPLES / "README.md"), 14)
+
+    def test_reorganized_charts_and_example_downloads_reuse_published_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            source, posts, assets = root / "source", root / "posts", root / "images"
+            chart = source / "AI模型开发/图-06-loss_curve.png"
+            another = chart.with_name("图-37-loss_curve.png")
+            chart.parent.mkdir(parents=True)
+            chart.write_bytes(b"curve")
+            another.write_bytes(b"other")
+            links = sync.sync_assets(source, assets, [chart, another])
+            self.assertEqual(links[chart], "/img/notes/学习/AI模型开发/RAG工程实践/图/loss_curve.png")
+            self.assertNotEqual(links[another], links[chart])
+            project = root / "assets/screw-metrology"
+            (project / "examples").mkdir(parents=True)
+            (project / "measurement-flow.svg").write_bytes(b"diagram")
+            (project / "examples/caliper.cpp").write_bytes(b"example")
+            existing = sync.published_assets(source, posts, assets)
+            self.assertEqual(existing[chart], links[chart])
+            examples = source / sync.VISION_EXAMPLES
+            self.assertEqual(existing[examples / "caliper.cpp"], "/assets/screw-metrology/examples/caliper.cpp")
+            self.assertEqual(existing[examples / "measurement-flow.svg"], "/assets/screw-metrology/measurement-flow.svg")
+            self.assertNotIn(examples / "validate_notes.py", existing)
+
+    def test_reclassified_post_refreshes_only_after_a_new_source_edit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            relative = Path("OpenCV与工业视觉/02-图像内存.md")
+            source, post = root / "notes" / relative, root / "posts" / relative
+            for path in (source, post):
+                path.parent.mkdir(parents=True)
+            source.write_text("# 图像内存\n\n正文\n", encoding="utf-8")
+            post.write_text(sync.render_front_matter(
+                "图像内存", "2020-01-01", ["学习"], "/notes/original/", False, "原分类", 2
+            ) + "正文\n", encoding="utf-8")
+            argv = ["sync", "--source", str(root / "notes"), "--posts", str(root / "posts"),
+                    "--assets", str(root / "assets")]
+            with patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(sync.main(), 0)
+                current = post.read_text(encoding="utf-8")
+                self.assertIn("updated: 2020-01-01\nsource_updated:", current)
+                post.write_text(current + "\n博客补充\n", encoding="utf-8")
+                self.assertEqual(sync.main(), 0)
+                self.assertTrue(post.read_text(encoding="utf-8").endswith("博客补充\n"))
+                newer = source.stat().st_mtime + 60
+                source.write_text("# 图像内存\n\n修订后的正文\n", encoding="utf-8")
+                os.utime(source, (newer, newer))
+                self.assertEqual(sync.main(), 0)
+                refreshed = post.read_text(encoding="utf-8")
+                self.assertIn("修订后的正文", refreshed)
+                self.assertNotIn("source_updated:", refreshed)
+
     def test_reviewed_png_preserves_dimensions_and_escapes_alt_text(self):
         with tempfile.TemporaryDirectory() as temp:
             image = Path(temp).resolve() / "chart.png"

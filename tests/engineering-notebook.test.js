@@ -54,6 +54,9 @@ test('series order accepts zero and fractions, rejects invalid metadata, and kee
   }
   assert.equal(notebook.explicitOrder({ source: '_posts/topic/[02.5]note.md' }), 2.5);
   assert.equal(notebook.displayOrder({ series_order: 2.5, source: '_posts/topic/[2]note.md' }), '02');
+  assert.equal(notebook.explicitOrder({ source: '_posts/topic/00-guide.md' }), 0);
+  assert.equal(notebook.explicitOrder({ series_order: 2.5, source: '_posts/topic/12-queue.md' }), 2.5);
+  assert.equal(notebook.displayOrder({ series_order: 2.5, source: '_posts/topic/12-queue.md' }), '12');
 });
 
 test('duplicate orders are stable and dates never change the series sequence', () => {
@@ -68,16 +71,66 @@ test('duplicate orders are stable and dates never change the series sequence', (
   assert.deepEqual(sequence(items.toReversed().map(post => ({ ...post, date: '2040-01-01' }))), sequence(items));
 });
 
-test('catalog includes the full topic series and keeps two archive-only posts out of the index', () => {
-  assert.equal(catalog.groups.get('AI模型开发').length, 28);
+test('the six reorganized topics follow their reading order and keep archive-only posts out of the index', () => {
   assert.equal(new Set(posts.map(post => post.path)).size, posts.length);
   assert.equal(catalog.ordered.length, posts.length - 2);
-  assert.equal(catalog.ordered.filter(post => post.series !== 'RK3588').length, 119);
+  assert.deepEqual(posts.filter(p => !catalog.ordered.includes(p)).map(p => p.source.split('/')[1]).sort(),
+    ['redis设计与实现', '代码练习']);
   assert.ok(catalog.ordered.every(post => Number.isFinite(post.series_order)));
-  const engineering = catalog.groups.get('Liunx & c++工程化');
-  assert.deepEqual(engineering.slice(0, 6).map(post => post.series_order), [1, 2, 2.5, 2.6, 2.7, 3]);
-  assert.deepEqual(engineering.slice(-8).map(post => post.series_order), [19, 20, 21, 22, 23, 24, 25, 26]);
+  for (const [topic, count] of Object.entries({
+    '现代C++实践': 23, 'C++高性能与并行编程': 20, 'Linux网络编程与高性能服务器开发': 16,
+    'Linux与C++工程化': 12, 'AI模型开发': 31, 'OpenCV与工业视觉': 15
+  })) {
+    const group = catalog.groups.get(topic);
+    assert.deepEqual(group.map(p => p.series_order), Array.from({ length: count }, (_, i) => i), topic);
+    for (const post of group) {
+      assert.deepEqual(post.categories, ['学习', post.series]);
+      assert.equal(post.series.replaceAll(' ', ''), topic);
+      assert.equal(notebook.displayOrder(post), post === catalog.references.get('examples')
+        ? '附录' : String(post.series_order).padStart(2, '0'));
+    }
+  }
   assert.ok(posts.some(post => post.path === 'notes/高性能c-并行编程/13-std-pmr与内存池/'));
+  assert.equal(catalog.references.get('opencv').path, 'notes/liunx-c-工程化/12-opencv实战导读/');
+  assert.equal(catalog.references.get('testing').path, 'notes/现代c-实践/17-测试-调试与sanitizer工具链/');
+  assert.equal(catalog.references.get('onnx').path, 'notes/liunx-c-工程化/5-onnx模型导出与部署优化/');
+  assert.ok(catalog.references.get('handoff').content.includes('/' + catalog.references.get('roi').path));
+  assert.ok(catalog.references.get('toolchain').content.includes('/' + catalog.references.get('allocation').path));
+});
+
+test('the network services bookmark keeps all four articles inside the Linux series', () => {
+  const [map, index] = generators.get('engineering-notebook')({ data, posts: { toArray: () => posts } })
+    .map(page => page.data.content);
+  assert.match(map, /id="network-services" href="\/articles\/#network-services"/);
+  const section = index.split('id="linux-server"')[1].split('</section>')[0];
+  assert.match(section, /href="#network-services"/);
+  const practice = section.split('id="network-services"')[1].split('<h3')[0];
+  for (const key of ['protocol', 'async', 'proxy', 'sse']) {
+    const post = catalog.references.get(key);
+    assert.ok(post.path.startsWith('notes/网络服务实战/'));
+    assert.ok(practice.includes('href="/' + post.path + '"'));
+    assert.match(notebook.seriesNavigation(post, catalog), /href="\/articles\/#linux-server"/);
+  }
+});
+
+test('retired category pages link to the new index without replacing live pagination', async () => {
+  const [, index] = generators.get('engineering-notebook')({ data, posts: { toArray: () => posts } })
+    .map(page => page.data.content);
+  const generate = filters.get('after_generate');
+  const route = new Map();
+  await generate.call({ config: {}, route });
+  assert.equal(route.size, 15);
+  for (const [file, page] of route) {
+    assert.ok(file.startsWith('categories/学习/'));
+    const [, anchor] = page.match(/href="\/articles\/#([a-z0-9-]+)"/);
+    assert.ok(page.includes(`http-equiv="refresh" content="0; url=/articles/#${anchor}"`));
+    assert.ok(index.includes(`id="${anchor}"`), file);
+  }
+  assert.ok(route.get('categories/学习/网络服务实战/index.html').includes('/articles/#network-services'));
+  const current = 'categories/学习/Linux-与-C-工程化/page/3/index.html';
+  route.set(current, 'new posts');
+  await generate.call({ config: {}, route });
+  assert.equal(route.get(current), 'new posts');
 });
 
 test('RK3588 chapters have stable links, a separate series and a working return route', () => {
@@ -107,12 +160,13 @@ test('Model Lab reading path, series and case links resolve to the same publishe
   assert.match(index, /href="#rag-practice"/);
   assert.match(index, /id="rag-practice">Model Lab · RAG 工程实践/);
   const keys = ['rag', 'acceptance', 'retrieval', 'agent', 'streams', 'router', 'generation', 'serving'];
-  const practice = catalog.groups.get('AI模型开发').slice(-keys.length);
-  const pages = index.split('id="rag-practice"')[1];
+  const ai = catalog.groups.get('AI模型开发');
+  const practice = [ai[0], ...ai.slice(22, 29)];
+  const pages = index.split('id="rag-practice"')[1].split('<h3')[0];
   keys.forEach((key, i) => {
     const post = catalog.references.get(key);
     assert.equal(practice[i], post);
-    assert.equal(notebook.displayOrder(post), String(i + 21));
+    assert.equal(notebook.displayOrder(post), i === 0 ? '00' : String(i + 21));
     assert.ok(pages.includes('href="/' + post.path + '"'));
     assert.ok(Object.values(data.rag.sources).includes('/' + post.path));
   });
@@ -161,8 +215,9 @@ test('learning routes and editorial recommendations resolve, with no duplicate o
   }
   const ctestRelated = notebook.recommendedPosts(catalog.references.get('ctest'), catalog);
   assert.equal(ctestRelated[0], catalog.references.get('sanitizer'));
-  assert.equal(ctestRelated[1], catalog.references.get('logging'));
-  assert.equal(ctestRelated[2], catalog.references.get('testing'));
+  assert.equal(ctestRelated[1], catalog.references.get('cmake'));
+  assert.equal(ctestRelated[2], catalog.references.get('logging'));
+  assert.equal(notebook.seriesNeighbors(catalog.references.get('ctest'), catalog).next, catalog.references.get('testing'));
   assert.equal(notebook.shortTitle(catalog.references.get('ctest')), 'TEST() 明明写了，为什么 CTest 却说没有测试？');
 });
 
@@ -182,7 +237,7 @@ test('knowledge-map topics link to their existing project practices', () => {
     'linux-server': 'libevent-chat-server',
     'cpp-engineering': 'yolo-tracking-service',
     'ai-model': 'rag-agent-platform',
-    'network-services': 'rag-agent-platform',
+    'opencv-vision': 'screw-metrology',
     'fighting-netcode': 'fighting-authoritative-server'
   };
   assert.equal((map.match(/class="knowledge-project"/g) || []).length, 7);

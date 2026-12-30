@@ -9,37 +9,45 @@ const SERIES = [
     key: '现代C++实践',
     label: '现代 C++ 实践',
     anchor: 'modern-cpp',
-    description: '对象生命周期、移动语义、智能指针、模板与并发队列的学习笔记。'
+    description: '从对象构造和内存分配，到容器、接口设计、跨线程任务交接与协程。',
+    chapters: { 0: '对象、所有权与内存', 7: '容器与接口设计', 11: '多态与设计模式', 14: '泛型与标准库', 18: '并发任务、网络与协程' }
   },
   {
-    key: '高性能C++并行编程',
-    label: '高性能 C++ 并行编程',
+    key: 'C++高性能与并行编程',
+    label: 'C++ 高性能与并行编程',
     anchor: 'parallel-cpp',
-    description: '多线程、原子操作、内存序、访存优化与性能测试。'
+    description: '先建立性能基线，再分析对象布局、访存与向量化，最后比较多线程和 GPU 的执行成本。',
+    chapters: { 0: '性能基线与对象模型', 7: '单线程优化', 12: '并发与并行调度', 18: 'GPU 与仿真' }
   },
   {
-    key: 'Linux高性能服务器编程',
-    label: 'Linux 服务器编程',
+    key: 'Linux网络编程与高性能服务器开发',
+    label: 'Linux 网络编程与高性能服务器开发',
     anchor: 'linux-server',
-    description: 'Socket、TCP、epoll、libevent，以及线程池和服务器调试。'
+    description: '从阻塞式 Echo 服务器到事件驱动、线程池、反向代理与流式转发。',
+    chapters: { 0: '协议与 Socket', 5: 'I/O 与事件循环', 9: '进程与线程', 11: '网络服务实战', 14: '服务运行与排障' },
+    practice: { start: 11, anchor: 'network-services', label: '网络服务实战', intro: 'protocol', introLabel: 'HTTP 与端口' }
   },
   {
-    key: 'Liunx & c++工程化',
+    key: 'Linux与C++工程化',
     label: 'Linux 与 C++ 工程化',
     anchor: 'cpp-engineering',
-    description: 'CMake 构建、测试与调试、Linux 部署、模型推理和 OpenCV 图像测量。'
+    description: '沿六周工具链计划，练习编译与链接、自动化测试、系统调试、性能分析和容器部署。',
+    chapters: { 0: '编译、构建与依赖', 4: '测试与调试', 7: '系统原理与性能分析', 10: '日志与部署' }
   },
   {
     key: 'AI模型开发',
     label: 'AI 模型开发',
     anchor: 'ai-model',
-    description: '从弱监督数据和两阶段 LoRA 训练，到知识检索、引用回查与模型服务验收。'
+    description: '从切片、训练和检索到服务部署与测试，结合 Model Lab 验证问答和引用，再对照 ONNX 推理后端。',
+    chapters: { 0: '导读与模型基础', 3: '训练、检索与索引', 12: '服务框架与任务调度', 17: '部署与测试', 22: 'Model Lab · RAG 工程实践', 29: 'ONNX 导出与推理' },
+    practice: { start: 22, anchor: 'rag-practice', label: 'RAG 工程实践', intro: 'rag', introLabel: '阅读路线' }
   },
   {
-    key: '网络服务实战',
-    label: '网络服务实战',
-    anchor: 'network-services',
-    description: 'HTTP 协议、反向代理、异步接口与 SSE 流式传输。'
+    key: 'OpenCV与工业视觉',
+    label: 'OpenCV 与工业视觉',
+    anchor: 'opencv-vision',
+    description: '沿螺钉测量流程，逐步验证成像、分割、定位、标定和公差判断，配套可运行的 C++ 示例。',
+    chapters: { 0: '成像与图像内存', 3: '分割、定位与测量', 8: '标定与公差', 12: '缺陷检测与在线验收', 14: '配套实验' }
   },
   {
     key: '实时竞技游戏开发',
@@ -57,52 +65,60 @@ const collator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base'
 
 // Editorial references resolve to each post's existing permalink, never a new route.
 const NOTES = {
-  life: '现代C++实践/[01]对象生命周期、特殊成员函数与移动语义.md',
-  ownership: '现代C++实践/[02]智能指针与所有权.md',
-  queue: '现代C++实践/[04]生产者-消费者模式与阻塞队列.md',
-  api: '现代C++实践/[18]const正确性、API设计与现代属性.md',
-  testing: '现代C++实践/[17]测试、调试与Sanitizer工具链.md',
-  memory: '高性能C++并行编程/[01]C指针与内存模型.md',
-  threads: '高性能C++并行编程/[08]C++11多线程编程.md',
-  atomic: '高性能C++并行编程/[09]原子操作、内存序与无锁基础.md',
-  locality: '高性能C++并行编程/[07]访存优化.md',
-  benchmark: '高性能C++并行编程/[16]Benchmark与性能分析方法.md',
-  socket: 'Linux高性能服务器编程/[3]Socket基础与TCP编程.md',
-  tcp: 'Linux高性能服务器编程/[4]TCPIP协议族、IP与TCP协议详解.md',
-  epoll: 'Linux高性能服务器编程/高性能服务器编程笔记一.md',
-  libevent: 'Linux高性能服务器编程/[1]libevent.md',
-  monitoring: 'Linux高性能服务器编程/[8]服务器调试、测试与系统监测.md',
-  pool: 'Linux高性能服务器编程/[7]多进程、多线程与进程池线程池.md',
-  cmake: 'Liunx & c++工程化/[1]cmake学习笔记.md',
-  ctest: 'Liunx & c++工程化/[2]GoogleTest + CTest 工程实践.md',
-  sanitizer: 'Liunx & c++工程化/Sanitizer + Fuzz 实战.md',
-  logging: 'Liunx & c++工程化/日志系统.md',
-  performance: 'Liunx & c++工程化/[3]liunx性能优化笔记.md',
-  docker: 'Liunx & c++工程化/[10]docket.md',
-  onnx: 'Liunx & c++工程化/[5]onnx模型导出与部署优化.md',
-  inference: 'Liunx & c++工程化/[11]onnx模型加载.md',
-  opencv: 'Liunx & c++工程化/[12]OpenCV实战导读.md',
-  segmentation: 'Liunx & c++工程化/[13]OpenCV图像分割.md',
-  subpixel: 'Liunx & c++工程化/[15]OpenCV亚像素测量.md',
-  tolerance: 'Liunx & c++工程化/[16]OpenCV尺度公差与误差评估.md',
-  data: 'AI模型开发/知识点学习/句子嵌入模型/数据处理与数据集评估.md',
-  embedding: 'AI模型开发/知识点学习/句子嵌入模型/句子嵌入模型.md',
-  lora: 'AI模型开发/知识点学习/句子嵌入模型/LoRA微调训练.md',
-  retrieval: 'AI模型开发/RAG工程实践/[23]检索与重排.md',
-  agent: 'AI模型开发/RAG工程实践/[24]Agent工具与引用.md',
-  streams: 'AI模型开发/RAG工程实践/[25]网关与流式恢复.md',
-  router: 'AI模型开发/RAG工程实践/[26]意图路由评测.md',
-  generation: 'AI模型开发/RAG工程实践/[27]生成模型验收.md',
-  serving: 'AI模型开发/RAG工程实践/[28]推理服务压测.md',
-  chunk: 'AI模型开发/知识点学习/句子嵌入模型/Chunk学习笔记.md',
-  database: 'AI模型开发/数据库关系.md',
-  rag: 'AI模型开发/开发进度记录.md',
-  acceptance: 'AI模型开发/deep-research-report.md',
-  llm: 'AI模型开发/知识点学习/大模型部署/LLM.md',
-  protocol: '网络服务实战/http常见端口及协议.md',
-  proxy: '网络服务实战/HTTP 反向代理.md',
-  async: '网络服务实战/线程模型、异步回调、协程接口.md',
-  sse: '网络服务实战/SSE 流式转发.md',
+  life: '现代C++实践/01-对象生命周期、特殊成员函数与移动语义.md',
+  ownership: '现代C++实践/02-智能指针与所有权.md',
+  allocation: '现代C++实践/04-从new到内存页的分配与释放.md',
+  handoff: '现代C++实践/20-多线程任务交接与多态对象的生命周期.md',
+  queue: '现代C++实践/18-生产者-消费者模式与阻塞队列.md',
+  api: '现代C++实践/09-const正确性、API设计与现代属性.md',
+  testing: 'Linux与C++工程化/05-测试调试与Sanitizer.md',
+  memory: 'C++高性能与并行编程/02-C指针与内存模型.md',
+  dispatch: 'C++高性能与并行编程/06-虚函数、多态与动态派发.md',
+  threads: 'C++高性能与并行编程/12-C++11多线程编程.md',
+  atomic: 'C++高性能与并行编程/14-原子操作、内存序与无锁基础.md',
+  locality: 'C++高性能与并行编程/10-访存优化.md',
+  benchmark: 'C++高性能与并行编程/01-Benchmark与性能分析方法.md',
+  socket: 'Linux网络编程与高性能服务器开发/02-Socket基础与TCP编程.md',
+  tcp: 'Linux网络编程与高性能服务器开发/01-TCPIP协议族、IP与TCP协议详解.md',
+  epoll: 'Linux网络编程与高性能服务器开发/06-epoll与Reactor.md',
+  libevent: 'Linux网络编程与高性能服务器开发/07-libevent服务端.md',
+  monitoring: 'Linux网络编程与高性能服务器开发/15-服务器调试、测试与系统监测.md',
+  pool: 'Linux网络编程与高性能服务器开发/10-多进程、多线程与进程池线程池.md',
+  task: 'Linux网络编程与高性能服务器开发/09-task_struct.md',
+  toolchain: 'Linux与C++工程化/00-Linux工程工具链六周学习计划.md',
+  cmake: 'Linux与C++工程化/02-CMake工程实践.md',
+  ctest: 'Linux与C++工程化/04-GoogleTest与CTest.md',
+  sanitizer: 'Linux与C++工程化/06-Sanitizer与Fuzz实战.md',
+  logging: 'Linux与C++工程化/10-日志系统.md',
+  performance: 'Linux与C++工程化/08-Linux性能分析与优化.md',
+  docker: 'Linux与C++工程化/11-Docker容器化部署.md',
+  onnx: 'AI模型开发/29-ONNX模型导出与部署优化.md',
+  inference: 'AI模型开发/30-ONNX模型加载与双后端推理.md',
+  opencv: 'OpenCV与工业视觉/00-OpenCV实战导读.md',
+  roi: 'OpenCV与工业视觉/02-OpenCV图像内存与ROI工程实践.md',
+  calibration: 'OpenCV与工业视觉/08-张正友相机标定.md',
+  examples: 'OpenCV与工业视觉/OpenCV工业视觉示例/README.md',
+  segmentation: 'OpenCV与工业视觉/03-OpenCV图像分割.md',
+  subpixel: 'OpenCV与工业视觉/07-OpenCV亚像素测量.md',
+  tolerance: 'OpenCV与工业视觉/11-OpenCV尺度公差与误差评估.md',
+  data: 'AI模型开发/05-数据集构建与难负例挖掘.md',
+  embedding: 'AI模型开发/07-句子嵌入模型评估.md',
+  lora: 'AI模型开发/06-LoRA微调与检查点选择.md',
+  retrieval: 'AI模型开发/23-检索与重排.md',
+  agent: 'AI模型开发/24-Agent工具与引用.md',
+  streams: 'AI模型开发/25-网关与流式恢复.md',
+  router: 'AI模型开发/26-意图路由评测.md',
+  generation: 'AI模型开发/27-生成模型验收.md',
+  serving: 'AI模型开发/28-推理服务压测.md',
+  chunk: 'AI模型开发/03-文档切片与Chunk实验.md',
+  database: 'AI模型开发/11-RAG数据库关系与引用回滚.md',
+  rag: 'AI模型开发/00-RAG工程实践与开发进度.md',
+  acceptance: 'AI模型开发/22-RAG入库与问答的分层验收.md',
+  llm: 'AI模型开发/17-LLM部署与显存规划.md',
+  protocol: 'Linux网络编程与高性能服务器开发/04-HTTP常见端口及协议.md',
+  proxy: 'Linux网络编程与高性能服务器开发/12-HTTP反向代理.md',
+  async: 'Linux网络编程与高性能服务器开发/11-线程模型、异步回调、协程接口.md',
+  sse: 'Linux网络编程与高性能服务器开发/13-SSE流式转发.md',
   netcode: '实时竞技游戏开发/Fighting Netcode 项目知识笔记.md',
   simulation: '实时竞技游戏开发/模拟.md',
   network: '实时竞技游戏开发/网络.md',
@@ -112,12 +128,12 @@ const NOTES = {
 };
 
 const LEARNING_PATHS = {
-  'modern-cpp': [['生命周期', 'life'], ['所有权', 'ownership'], ['并发队列', 'queue'], ['API 设计', 'api'], ['测试', 'testing']],
-  'parallel-cpp': [['内存模型', 'memory'], ['多线程', 'threads'], ['原子与内存序', 'atomic'], ['访存优化', 'locality'], ['性能分析', 'benchmark']],
-  'linux-server': [['Socket', 'socket'], ['TCP', 'tcp'], ['epoll', 'epoll'], ['libevent', 'libevent'], ['服务监测', 'monitoring']],
-  'cpp-engineering': [['CMake', 'cmake'], ['CTest', 'ctest'], ['Sanitizer', 'sanitizer'], ['性能分析', 'performance'], ['容器部署', 'docker'], ['工业视觉', 'opencv']],
-  'ai-model': [['数据构建', 'data'], ['LoRA', 'lora'], ['检索重排', 'retrieval'], ['Agent 引用', 'agent'], ['运行验收', 'acceptance']],
-  'network-services': [['协议', 'protocol'], ['反向代理', 'proxy'], ['异步接口', 'async'], ['SSE', 'sse']],
+  'modern-cpp': [['生命周期', 'life'], ['所有权', 'ownership'], ['内存分配', 'allocation'], ['API 设计', 'api'], ['任务交接', 'handoff']],
+  'parallel-cpp': [['基准测试', 'benchmark'], ['内存模型', 'memory'], ['访存优化', 'locality'], ['多线程', 'threads'], ['原子与内存序', 'atomic']],
+  'linux-server': [['TCP', 'tcp'], ['Socket', 'socket'], ['epoll', 'epoll'], ['libevent', 'libevent'], ['进程与线程', 'task']],
+  'cpp-engineering': [['CMake', 'cmake'], ['CTest', 'ctest'], ['Sanitizer', 'sanitizer'], ['性能分析', 'performance'], ['容器部署', 'docker']],
+  'ai-model': [['数据构建', 'data'], ['LoRA', 'lora'], ['检索重排', 'retrieval'], ['Agent 引用', 'agent'], ['ONNX', 'onnx']],
+  'opencv-vision': [['分割', 'segmentation'], ['亚像素测量', 'subpixel'], ['相机标定', 'calibration'], ['公差', 'tolerance'], ['配套实验', 'examples']],
   'fighting-netcode': [['系统总览', 'netcode'], ['模拟', 'simulation'], ['UDP 协议', 'network'], ['权威服务器', 'server'], ['预测校正', 'client'], ['渲染', 'rendering']]
 };
 
@@ -127,9 +143,18 @@ const SERIES_PROJECTS = {
   'linux-server': 'chat',
   'cpp-engineering': 'rk3588',
   'ai-model': 'rag',
-  'network-services': 'rag',
+  'opencv-vision': 'screw',
   'fighting-netcode': 'fighting',
   'rk3588': 'rk3588'
+};
+
+const FEATURED = {
+  'modern-cpp': ['ownership', 'allocation', 'handoff'],
+  'parallel-cpp': ['benchmark', 'dispatch', 'atomic'],
+  'linux-server': ['task', 'proxy', 'sse'],
+  'cpp-engineering': ['ctest', 'performance', 'docker'],
+  'ai-model': ['embedding', 'agent', 'serving'],
+  'opencv-vision': ['roi', 'subpixel', 'calibration']
 };
 
 function practiceLink(series, catalog) {
@@ -138,6 +163,10 @@ function practiceLink(series, catalog) {
 }
 
 const CURATED_RELATED = {
+  allocation: ['ownership', 'locality', 'handoff'],
+  handoff: ['queue', 'dispatch', 'roi'],
+  task: ['threads', 'memory', 'monitoring'],
+  toolchain: ['cmake', 'ctest', 'performance'],
   ctest: ['sanitizer', 'cmake', 'logging', 'testing'],
   rag: ['lora', 'retrieval', 'agent'],
   data: ['lora', 'retrieval', 'rag'],
@@ -160,7 +189,8 @@ const CURATED_RELATED = {
   server: ['network', 'libevent', 'netcode'],
   client: ['network', 'simulation', 'netcode'],
   rendering: ['simulation', 'server', 'netcode'],
-  opencv: ['subpixel', 'tolerance', 'segmentation']
+  opencv: ['segmentation', 'subpixel', 'examples'],
+  examples: ['opencv', 'calibration', 'tolerance']
 };
 
 // Match named concepts rather than generic words such as “工程” or “实践”.
@@ -194,8 +224,37 @@ const KNOWLEDGE_KEYWORDS = [
 let cachedCatalog;
 hexo.extend.filter.register('before_generate', () => { cachedCatalog = null; });
 
-// Explicit /notes/ permalinks already include a slash. searchdb prepends the site root again.
+// Old Hexo category and pagination URLs can still be bookmarked outside the notebook.
+const CATEGORY_BOOKMARKS = {
+  'parallel-cpp': ['高性能-C-并行编程', '高性能-C-并行编程/page/2'],
+  'linux-server': ['Linux-服务器编程', 'Linux-服务器编程/page/2'],
+  'network-services': ['网络服务实战'],
+  'cpp-engineering': ['Linux-与-C-工程化/page/3'],
+  'rag-practice': ['AI-模型开发/RAG工程实践'],
+  'ai-model': ['AI-模型开发/知识点学习', 'AI-模型开发/知识点学习/page/2'],
+  'ai-model-03': ['AI-模型开发/知识点学习/句子嵌入模型'],
+  'ai-model-12': ['AI-模型开发/知识点学习/框架', 'AI-模型开发/知识点学习/框架/page/2'],
+  'ai-model-17': ['AI-模型开发/知识点学习/大模型部署', 'AI-模型开发/详细分析纪录', 'AI-模型开发/详细分析纪录/VLLM']
+};
+
+function restoreCategoryBookmarks(route) {
+  for (const [anchor, categories] of Object.entries(CATEGORY_BOOKMARKS)) {
+    const href = `/articles/#${anchor}`;
+    for (const category of categories) {
+      const file = `categories/学习/${category}/index.html`;
+      // The category generator owns the URL if the series grows into this page again.
+      if (route.get(file)) continue;
+      route.set(file, `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><meta http-equiv="refresh" content="0; url=${href}">
+<title>分类已调整 | 无名</title></head><body><a href="${href}">前往新的文章目录</a></body></html>`);
+    }
+  }
+}
+
 hexo.extend.filter.register('after_generate', async function() {
+  restoreCategoryBookmarks(this.route);
+  // Explicit /notes/ permalinks already include a slash. searchdb prepends the site root again.
   const file = this.config.search?.path;
   if (!file?.endsWith('.xml')) return;
   const stream = this.route.get(file);
@@ -275,15 +334,19 @@ function fileName(post) {
   return (parts[parts.length - 1] || '').replace(/\.md$/i, '');
 }
 
+function fileNumber(post) {
+  const match = fileName(post).match(/^(?:\[(\d+(?:\.\d+)?)\]|(\d{2,})-)/);
+  return match ? match[1] || match[2] : null;
+}
+
 function explicitOrder(post) {
   const value = post.series_order;
   if ((typeof value === 'number' || (typeof value === 'string' && value.trim())) && Number.isFinite(Number(value))) {
     return Number(value);
   }
-  const name = fileName(post);
-  if (/^README$/i.test(name)) return 0;
-  const match = name.match(/^\[(\d+(?:\.\d+)?)\]/);
-  return match ? Number(match[1]) : null;
+  if (/^README$/i.test(fileName(post))) return sourceName(post) === NOTES.examples ? 14 : 0;
+  const number = fileNumber(post);
+  return number === null ? null : Number(number);
 }
 
 function comparePosts(left, right) {
@@ -337,11 +400,8 @@ function displayOrder(post) {
   if (seriesKey(post) === BOARD.key) {
     return post.series_order === 0 ? '导读' : String(post.series_order).padStart(2, '0');
   }
-  if (seriesKey(post) === 'AI模型开发' && Number.isInteger(post.series_order)) {
-    return String(post.series_order).padStart(2, '0');
-  }
-  const match = fileName(post).match(/^\[(\d+(?:\.\d+)?)\]/);
-  return match ? match[1].padStart(2, '0') : '—';
+  if (sourceName(post) === NOTES.examples) return '附录';
+  return fileNumber(post)?.padStart(2, '0') || '—';
 }
 
 function shortTitle(post) {
@@ -432,9 +492,15 @@ function knowledgeMap(catalog) {
   const rows = SERIES.map((series, seriesIndex) => {
     const posts = groups.get(series.key);
     const guide = guidePost(posts, series, catalog);
-    const featured = series.anchor === 'ai-model'
-      ? ['embedding', 'agent', 'serving'].map(key => catalog.references.get(key))
+    const featured = FEATURED[series.anchor]
+      ? FEATURED[series.anchor].map(key => catalog.references.get(key))
       : posts.filter(post => post !== guide).slice(0, 3);
+    const steps = LEARNING_PATHS[series.anchor].map(([label, key]) =>
+      `<li><a href="${postHref(catalog.references.get(key))}">${escapeHtml(label)}</a></li>`);
+    if (series.practice) {
+      const { anchor, label } = series.practice;
+      steps.push(`<li><a id="${anchor}" href="/articles/#${anchor}">${escapeHtml(label)}</a></li>`);
+    }
     const project = catalog.projects.get(SERIES_PROJECTS[series.anchor]);
     return `
       <section class="knowledge-row" id="${series.anchor}">
@@ -444,7 +510,7 @@ function knowledgeMap(catalog) {
           <span class="knowledge-count">${posts.length}</span>
         </div>
         <div class="knowledge-description"><p>${escapeHtml(series.description)}</p>
-          <ol class="knowledge-learning-path" aria-label="${escapeHtml(series.label)}学习路线">${LEARNING_PATHS[series.anchor].map(([label, key]) => `<li><a href="${postHref(catalog.references.get(key))}">${escapeHtml(label)}</a></li>`).join('')}</ol>
+          <ol class="knowledge-learning-path" aria-label="${escapeHtml(series.label)}学习路线">${steps.join('')}</ol>
           <a class="knowledge-project" href="/projects/#${project.anchor}">项目实践 · ${escapeHtml(project.name)} ${arrowIcon()}</a>
         </div>
         <a class="knowledge-guide" href="${postHref(guide)}">${escapeHtml(shortTitle(guide, series))} ${arrowIcon()}</a>
@@ -474,6 +540,22 @@ function knowledgeMap(catalog) {
   </div>`;
 }
 
+function chapterHeading(series, post, catalog) {
+  const order = explicitOrder(post);
+  const title = series.chapters?.[order];
+  if (!title) return '';
+  if (series.practice?.start !== order) {
+    const id = `${series.anchor}-${String(order).padStart(2, '0')}`;
+    return `<h3 class="article-index-chapter" id="${id}">${escapeHtml(title)}</h3>`;
+  }
+
+  // The introductory article also belongs at its numbered position in the main series.
+  const { anchor, intro, introLabel } = series.practice;
+  const guide = catalog.references.get(intro);
+  return `<h3 class="article-index-chapter" id="${anchor}">${escapeHtml(title)}
+    <a href="${postHref(guide)}">${displayOrder(guide)} · ${escapeHtml(introLabel)} ${arrowIcon()}</a></h3>`;
+}
+
 function articleIndex(catalog) {
   const { groups } = catalog;
   const jumps = INDEX_SERIES.map(series => `<a href="#${series.anchor}">${escapeHtml(series.label)}</a>`).join('');
@@ -485,9 +567,7 @@ function articleIndex(catalog) {
       const heading = chapter && chapter !== previousChapter
         ? `<h3 class="article-index-chapter" id="rk3588-${chapter.slice(0, 2)}">${escapeHtml(chapter)}</h3>` : '';
       previousChapter = chapter;
-      const practice = post === catalog.references.get('rag')
-        ? '<h3 class="article-index-chapter" id="rag-practice">Model Lab · RAG 工程实践</h3>' : '';
-      return `${heading}${practice}<a class="article-index-row" href="${postHref(post)}">
+      return `${heading}${chapterHeading(series, post, catalog)}<a class="article-index-row" href="${postHref(post)}">
       <span class="article-index-number">${displayOrder(post)}</span>
       <span class="article-index-title">${escapeHtml(shortTitle(post, series))}</span>
       <span class="article-index-path">${escapeHtml(series.label)}</span>
@@ -495,7 +575,8 @@ function articleIndex(catalog) {
       ${arrowIcon()}
     </a>`;
     }).join('');
-    const jump = series.anchor === 'ai-model' ? '<a class="article-practice-jump" href="#rag-practice">RAG 工程实践</a>' : '';
+    const jump = series.practice
+      ? `<a class="article-practice-jump" href="#${series.practice.anchor}">${escapeHtml(series.practice.label)}</a>` : '';
     return `<section class="article-index-series" id="${series.anchor}">
       <header><h2>${escapeHtml(series.label)}</h2><span>${posts.length} 篇</span>${jump}${practiceLink(series, catalog)}</header>
       <div>${rows}</div>

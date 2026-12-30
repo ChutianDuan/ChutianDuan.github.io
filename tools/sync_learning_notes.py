@@ -40,13 +40,28 @@ MERMAID_PREFIXES = (
 
 SERIES_LABELS = {
     "现代C++实践": "现代 C++ 实践",
-    "高性能C++并行编程": "高性能 C++ 并行编程",
-    "Linux高性能服务器编程": "Linux 服务器编程",
-    "Liunx & c++工程化": "Linux 与 C++ 工程化",
+    "C++高性能与并行编程": "C++ 高性能与并行编程",
+    "Linux网络编程与高性能服务器开发": "Linux 网络编程与高性能服务器开发",
+    "Linux与C++工程化": "Linux 与 C++ 工程化",
     "AI模型开发": "AI 模型开发",
-    "网络服务实战": "网络服务实战",
+    "OpenCV与工业视觉": "OpenCV 与工业视觉",
     "实时竞技游戏开发": "实时竞技游戏开发",
     "RK3588": "RK3588",
+}
+
+VISION_EXAMPLES = Path("OpenCV与工业视觉/OpenCV工业视觉示例")
+# Preserve the URLs of the eight published plots without conflating future plots
+# that have the same basename in different chapters.
+RAG_PLOTS = {
+    Path(f"AI模型开发/图-{chapter}-{name}.png"): Path(f"AI模型开发/RAG工程实践/图/{name}.png")
+    for chapter, names in {
+        "06": ("eval_accuracy", "gpu_memory", "loss_curve"),
+        "07": ("compare_metrics",),
+        "26": ("router-confusion",),
+        "27": ("kk-outcomes",),
+        "28": ("concurrency-latency", "throughput"),
+    }.items()
+    for name in names
 }
 
 PRIVATE_PATH = re.compile(r"简历|求职|面试|个人信息|联系方式|隐私|备份|resume|(?:^|/)cv[./]", re.I)
@@ -154,6 +169,16 @@ def note_output_name(relative_path: Path) -> str:
     if relative_path.suffix:
         return relative_path.name
     return f"{relative_path.name}.md"
+
+
+def filename_order(path: Path) -> int | float | None:
+    if path.stem.upper() == "README":
+        return 14 if path.parent == VISION_EXAMPLES else 0
+    match = re.match(r"^(?:\[(\d+(?:\.\d+)?)\]|(\d{2,})-)", path.stem)
+    if not match:
+        return None
+    value = float(match[1] or match[2])
+    return int(value) if value.is_integer() else value
 
 
 def build_permalink(relative_path: Path) -> str:
@@ -298,10 +323,32 @@ def collect_paths(source_root: Path, selected: list[Path]) -> tuple[list[Path], 
     return notes, assets
 
 
+def published_assets(source_root: Path, post_root: Path, asset_root: Path) -> dict[Path, str]:
+    links = {}
+    for image in asset_root.rglob("*"):
+        if is_asset(image):
+            relative = image.relative_to(asset_root)
+            links[source_root / relative] = "/img/notes/学习/" + relative.as_posix()
+    for local, published in RAG_PLOTS.items():
+        if source_root / published in links:
+            links[source_root / local] = links[source_root / published]
+
+    # The blog hosts the reviewed C++ downloads alongside the project, outside img/.
+    project = post_root.parent / "assets/screw-metrology"
+    for path in [project / "measurement-flow.svg", *(project / "examples").glob("*")]:
+        if path.is_file() and (path.name in {"measurement-flow.svg", "CMakeLists.txt"}
+                               or path.suffix in {".cpp", ".hpp"}):
+            links[source_root / VISION_EXAMPLES / path.name] = (
+                "/assets/screw-metrology/" + path.relative_to(project).as_posix()
+            )
+    return links
+
+
 def sync_assets(source_root: Path, asset_root: Path, assets: list[Path]) -> dict[Path, str]:
     link_map: dict[Path, str] = {}
     for asset in assets:
         relative_path = asset.relative_to(source_root)
+        relative_path = RAG_PLOTS.get(relative_path, relative_path)
         target_path = asset_root / relative_path
         target_path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(asset, target_path)
@@ -334,12 +381,9 @@ def sync_notes(
         if parent_parts and series:
             parent_parts[0] = series
         categories = ["学习", *parent_parts]
-        order_match = re.match(r"^\[(\d+(?:\.\d+)?)\]", note.stem)
-        series_order = float(order_match.group(1)) if order_match and series else None
-        if series_order is not None and series_order.is_integer():
-            series_order = int(series_order)
-        if series and note.stem.upper() == "README":
-            series_order = 0
+        if relative_path.parent == VISION_EXAMPLES:
+            categories = categories[:2]
+        series_order = filename_order(relative_path) if series else None
         permalink = note_link_map[note.resolve()]
         if series and existing_series_orders and permalink in existing_series_orders:
             series_order = existing_series_orders[permalink]
@@ -356,10 +400,21 @@ def sync_notes(
 
         target_path = post_root / relative_path
         if target_path.exists():
-            previous = target_path.read_text(encoding="utf-8").split("\n---\n", 1)[0]
+            old_post = target_path.read_text(encoding="utf-8")
+            previous, _, old_content = old_post.partition("\n---\n")
             date = re.search(r"^date: .+$", previous, re.MULTILINE)
             if date:
                 front_matter = re.sub(r"^date: .+$", date.group(), front_matter, flags=re.MULTILINE)
+            # Moving a file or changing its reading position is not a content update.
+            updated = re.search(r"^updated: (.+)$", previous, re.MULTILINE)
+            if (updated and old_content.strip() == content.strip()
+                    and f"title: {yaml_quote(title)}" in previous.splitlines()
+                    and note_description(old_post) == note_description(raw_content)):
+                dates = updated.group()
+                # A reviewed rename may be newer than the text. Don't reimport it on every refresh.
+                if date_text > updated.group(1):
+                    dates += f"\nsource_updated: {date_text}"
+                front_matter = re.sub(r"^updated: .+$", dates, front_matter, flags=re.MULTILINE)
         target_path.parent.mkdir(parents=True, exist_ok=True)
         target_path.write_text(front_matter + content, encoding="utf-8")
         count += 1
@@ -408,8 +463,9 @@ def main() -> int:
         source = source_root / relative
         note_link_map[source] = permalink.group(1).strip("\"'")
         if not args.include and relative.parts[0] in SERIES_LABELS and source.is_file():
-            updated = re.search(r"^updated: (.+)$", header, re.MULTILINE)
-            if updated and int(source.stat().st_mtime) > datetime.fromisoformat(updated.group(1)).timestamp():
+            reviewed = re.search(r"^source_updated: (.+)$", header, re.MULTILINE)
+            reviewed = reviewed or re.search(r"^updated: (.+)$", header, re.MULTILINE)
+            if reviewed and int(source.stat().st_mtime) > datetime.fromisoformat(reviewed.group(1)).timestamp():
                 newer.append(relative)
 
     notes, assets = collect_paths(source_root, args.include or newer)
@@ -418,10 +474,7 @@ def main() -> int:
         note_link_map.setdefault(note, build_permalink(relative))
     if len(set(note_link_map.values())) != len(note_link_map):
         raise ValueError("Duplicate note permalink")
-    asset_link_map = {
-        source_root / image.relative_to(asset_root): "/img/notes/学习/" + image.relative_to(asset_root).as_posix()
-        for image in asset_root.rglob("*") if is_asset(image)
-    }
+    asset_link_map = published_assets(source_root, post_root, asset_root)
     asset_link_map.update(sync_assets(source_root, asset_root, assets))
     note_count = sync_notes(source_root, post_root, notes, note_link_map, asset_link_map, existing_series_orders)
 
